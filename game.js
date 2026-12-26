@@ -170,10 +170,17 @@ class Player {
     this.y = y;
     this.radius = 11;
     this.speed = 150;
-    this.sprintSpeed = 230;
+    this.slowSpeed = 74;
+    this.crouchSpeed = 62;
     this.angle = 0;
     this.noise = 0;
     this.keys = 0;
+    this.velocityX = 0;
+    this.velocityY = 0;
+    this.animationTime = 0;
+    this.animationState = "idle";
+    this.crouching = false;
+    this.moving = false;
   }
 
   update(dt, input) {
@@ -185,21 +192,52 @@ class Player {
     if (input.isDown("d", "D", "ArrowRight")) dx += 1;
 
     const moving = dx !== 0 || dy !== 0;
+    this.moving = moving;
+    const slow = input.isDown("Shift");
+    this.crouching = input.isDown("c", "C");
+
     if (moving) {
       const length = Math.hypot(dx, dy);
       dx /= length;
       dy /= length;
-      const sprinting = input.isDown("Shift");
-      const speed = sprinting ? this.sprintSpeed : this.speed;
-      this.x += dx * speed * dt;
+      const speed = this.crouching
+        ? this.crouchSpeed
+        : slow
+          ? this.slowSpeed
+          : this.speed;
+      const targetVelocityX = dx * speed;
+      const targetVelocityY = dy * speed;
+      const blend = 1 - Math.exp(-12 * dt);
+      this.velocityX += (targetVelocityX - this.velocityX) * blend;
+      this.velocityY += (targetVelocityY - this.velocityY) * blend;
+      this.x += this.velocityX * dt;
       resolveWallCollision(this, "x");
-      this.y += dy * speed * dt;
+      this.y += this.velocityY * dt;
       resolveWallCollision(this, "y");
+      this.constrainToScreen();
       this.angle = Math.atan2(dy, dx);
-      this.noise = sprinting ? 1 : 0.45;
+      this.animationState = this.crouching ? "crouch" : "walk";
+      this.animationTime += dt * (this.crouching ? 5 : slow ? 6 : 9);
+      this.noise = this.crouching ? 0.12 : slow ? 0.18 : 0.45;
     } else {
+      const blend = 1 - Math.exp(-10 * dt);
+      this.velocityX += (0 - this.velocityX) * blend;
+      this.velocityY += (0 - this.velocityY) * blend;
+      this.x += this.velocityX * dt;
+      this.y += this.velocityY * dt;
+      resolveWallCollision(this, "x");
+      resolveWallCollision(this, "y");
+      this.constrainToScreen();
+      this.animationState = this.crouching ? "crouch" : "idle";
+      this.animationTime += dt * (this.crouching ? 2 : 3);
       this.noise = 0;
     }
+  }
+
+  constrainToScreen() {
+    const margin = 22;
+    this.x = clamp(this.x, 24 + margin, WIDTH - 24 - margin);
+    this.y = clamp(this.y, 24 + margin, HEIGHT - 24 - margin);
   }
 }
 
@@ -728,21 +766,83 @@ class Game {
   }
 
   renderPlayer() {
+    const player = this.player;
+    const phase = player.animationTime;
+    const walking = player.animationState === "walk";
+    const crouching = player.animationState === "crouch";
+    const idleBob = player.animationState === "idle"
+      ? Math.sin(phase * 2) * 0.8
+      : 0;
+    const stride = walking
+      ? Math.sin(phase) * 5
+      : crouching && player.moving
+        ? Math.sin(phase) * 3
+        : 0;
+    const crouchOffset = crouching ? 7 : 0;
+    const crouchBob = crouching && player.moving
+      ? Math.sin(phase * 2) * 1.2
+      : 0;
+
     ctx.save();
-    ctx.translate(this.player.x, this.player.y);
-    ctx.rotate(this.player.angle);
-    ctx.fillStyle = "#bdbdbd";
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.angle);
+    ctx.lineCap = "round";
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
     ctx.beginPath();
-    ctx.arc(0, 0, this.player.radius, 0, TAU);
+    ctx.ellipse(0, 8, crouching ? 13 : 10, 5, 0, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = "#e8e8e8";
-    ctx.fillRect(5, -3, 12, 6);
+
+    ctx.strokeStyle = "#8f8f8f";
+    ctx.lineWidth = crouching ? 5 : 6;
+    ctx.beginPath();
+    ctx.moveTo(-3, 3 + crouchOffset);
+    ctx.lineTo(-7 + stride, 14 + crouchOffset);
+    ctx.moveTo(3, 3 + crouchOffset);
+    ctx.lineTo(7 - stride, 14 + crouchOffset);
+    ctx.stroke();
+
+    ctx.fillStyle = "#b8b8b8";
+    ctx.beginPath();
+    ctx.ellipse(
+      0,
+      -4 + idleBob + crouchBob + crouchOffset * 0.45,
+      crouching ? 8 : 7,
+      crouching ? 9 : 11,
+      0,
+      0,
+      TAU,
+    );
+    ctx.fill();
+
+    ctx.fillStyle = "#d1d1d1";
+    ctx.beginPath();
+    ctx.arc(
+      2,
+      -15 + idleBob + crouchBob + crouchOffset * 0.45,
+      6,
+      0,
+      TAU,
+    );
+    ctx.fill();
+
+    ctx.strokeStyle = "#a7a7a7";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(2, -6 + idleBob + crouchBob + crouchOffset * 0.45);
+    ctx.lineTo(10 + (walking ? stride * 0.35 : 0), 2 + crouchOffset * 0.25);
+    ctx.moveTo(-2, -5 + idleBob + crouchBob + crouchOffset * 0.45);
+    ctx.lineTo(-9 - (walking ? stride * 0.35 : 0), 3 + crouchOffset * 0.25);
+    ctx.stroke();
+
+    ctx.fillStyle = "#c5c5c5";
+    ctx.fillRect(7, -3 + idleBob, 13, 5);
     ctx.restore();
 
-    if (this.player.noise > 0) {
-      ctx.strokeStyle = `rgba(190, 190, 190, ${0.16 * this.player.noise})`;
+    if (player.noise > 0) {
+      ctx.strokeStyle = `rgba(190, 190, 190, ${0.16 * player.noise})`;
       ctx.beginPath();
-      ctx.arc(this.player.x, this.player.y, 24 + this.player.noise * 24, 0, TAU);
+      ctx.arc(player.x, player.y, 24 + player.noise * 24, 0, TAU);
       ctx.stroke();
     }
   }
@@ -771,7 +871,7 @@ class Game {
     ctx.textAlign = "right";
     ctx.fillStyle = "#555";
     ctx.font = "12px Courier New";
-    ctx.fillText("SHIFT: SPRINT  |  ESC: PAUSE  |  R: RESTART", WIDTH - 42, 55);
+    ctx.fillText("SHIFT: SLOW  |  C: CROUCH  |  ESC: PAUSE", WIDTH - 42, 55);
   }
 
   renderOverlay(title, subtitle) {
