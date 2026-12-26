@@ -709,7 +709,16 @@ const LEVEL_PRESETS = {
       { x: 285, y: 370, w: 82, h: 54, kind: "furniture" },
       { x: 565, y: 92, w: 78, h: 54, kind: "furniture" },
     ],
-    movingObstacles: [],
+    movingObstacles: [
+      { x: 230, y: 190, w: 72, h: 28, kind: "moving", axis: "x", range: 48, speed: 1.15 },
+      { x: 510, y: 325, w: 28, h: 72, kind: "moving", axis: "y", range: 42, speed: 1.25 },
+    ],
+    platforms: [
+      { x: 220, y: 270, w: 106, h: 50, duration: 4, interval: 9, phase: 0, active: true },
+      { x: 500, y: 270, w: 106, h: 50, duration: 4, interval: 9, phase: 3, active: true },
+      { x: 190, y: 405, w: 102, h: 48, duration: 3.5, interval: 8, phase: 1.5, active: true },
+      { x: 485, y: 405, w: 102, h: 48, duration: 3.5, interval: 8, phase: 5, active: true },
+    ],
     surfaces: [
       { x: 24, y: 24, w: 231, h: 492, type: "stone", noiseMultiplier: 1.24, speedMultiplier: 0.96 },
       { x: 279, y: 24, w: 256, h: 492, type: "wood", noiseMultiplier: 0.72, speedMultiplier: 0.86 },
@@ -888,6 +897,7 @@ class LevelManager {
       darkCorners: config.darkCorners || [],
       safeZones: config.safeZones || [],
       hazardZones: config.hazardZones || [],
+      platforms: config.platforms || [],
       restZones: config.restZones || [],
       staminaCollectibles: config.staminaCollectibles || [],
       lightSources: config.lightSources || [],
@@ -924,6 +934,7 @@ class LevelManager {
       darkCorners: [],
       safeZones: [],
       hazardZones: [],
+      platforms: [],
       restZones: [],
       staminaCollectibles: [],
       lightSources: [],
@@ -2033,9 +2044,15 @@ class Game {
   }
 
   updateHazards(dt) {
-    const hazard = LEVEL.hazardZones.find((zone) =>
-      circleRectOverlap(this.player, zone),
+    const onActivePlatform = LEVEL.platforms.some(
+      (platform) =>
+        platform.active && circleRectOverlap(this.player, platform),
     );
+    const hazard = onActivePlatform
+      ? null
+      : LEVEL.hazardZones.find((zone) =>
+          circleRectOverlap(this.player, zone),
+        );
     const inHazard = Boolean(hazard);
 
     if (inHazard) {
@@ -2109,9 +2126,20 @@ class Game {
         obstacle.baseY + (obstacle.axis === "y" ? offset : 0);
     }
 
+    for (const platform of LEVEL.platforms) {
+      const cycle =
+        (LEVEL.environmentTime + platform.phase) % platform.interval;
+      platform.active = cycle < platform.duration;
+    }
+
     LEVEL.walls = this.levelManager.activeConfig.walls
       .map((wall) => ({ ...wall }))
-      .concat(LEVEL.movingObstacles);
+      .concat(
+        LEVEL.movingObstacles,
+        LEVEL.platforms
+          .filter((platform) => platform.active)
+          .map((platform) => ({ ...platform, kind: "platform" })),
+      );
   }
 
   updateObjects() {
@@ -2340,6 +2368,8 @@ class Game {
 
     this.renderWallShadows();
     this.renderSurfaces();
+    this.renderHazardZones();
+    this.renderPlatforms();
 
     ctx.strokeStyle = "#151515";
     ctx.lineWidth = 1;
@@ -2370,6 +2400,9 @@ class Game {
       } else if (wall.kind === "moving") {
         ctx.fillStyle = "#623b3b";
         ctx.strokeStyle = "#b27171";
+      } else if (wall.kind === "platform") {
+        ctx.fillStyle = "#3f5b45";
+        ctx.strokeStyle = "#83af89";
       } else if (wall.kind === "shift-a" || wall.kind === "shift-b") {
         ctx.fillStyle = "#433a51";
         ctx.strokeStyle = "#806d95";
@@ -2388,7 +2421,6 @@ class Game {
 
     this.renderHidingAreas();
     this.renderDarkCorners();
-    this.renderHazardZones();
     this.renderSafeZones();
     this.renderRestZones();
     this.renderDynamicLighting();
@@ -2558,23 +2590,44 @@ class Game {
       ctx.fillText("SAFE", zone.x + zone.w / 2, zone.y + zone.h / 2);
     }
 
-    renderHazardZones() {
-      for (const zone of LEVEL.hazardZones) {
-        ctx.fillStyle = "rgba(44, 112, 70, 0.42)";
-        ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
-        ctx.strokeStyle = "rgba(91, 184, 112, 0.78)";
-        ctx.setLineDash([8, 7]);
-        ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#65a978";
-        ctx.font = "9px Courier New";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          "TOXIC",
-          zone.x + zone.w / 2,
-          zone.y + zone.h / 2,
-        );
-      }
+  }
+
+  renderHazardZones() {
+    for (const zone of LEVEL.hazardZones) {
+      ctx.fillStyle = "rgba(44, 112, 70, 0.42)";
+      ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.strokeStyle = "rgba(91, 184, 112, 0.78)";
+      ctx.setLineDash([8, 7]);
+      ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#65a978";
+      ctx.font = "9px Courier New";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        "TOXIC",
+        zone.x + zone.w / 2,
+        zone.y + zone.h / 2,
+      );
+    }
+  }
+
+  renderPlatforms() {
+    for (const platform of LEVEL.platforms) {
+      if (platform.active) continue;
+      ctx.fillStyle = "rgba(77, 111, 82, 0.14)";
+      ctx.fillRect(platform.x, platform.y, platform.w, platform.h);
+      ctx.strokeStyle = "rgba(126, 171, 132, 0.7)";
+      ctx.setLineDash([7, 6]);
+      ctx.strokeRect(platform.x, platform.y, platform.w, platform.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#86ad8b";
+      ctx.font = "9px Courier New";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        "UNSTABLE",
+        platform.x + platform.w / 2,
+        platform.y + platform.h / 2,
+      );
     }
   }
 
