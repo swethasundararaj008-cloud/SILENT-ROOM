@@ -2085,20 +2085,20 @@ class Game {
         this.messageTimer = 2;
       }
 
-      for (const object of this.staminaCollectibles) {
-        if (!object.collected && distance(this.player, object) < 34) {
-          object.collected = true;
-          this.player.stamina = clamp(
-            this.player.stamina + object.amount,
-            0,
-            this.player.maxStamina,
-          );
-          this.audio.collect();
-          this.message = `${object.label} ACQUIRED`;
-          this.messageTimer = 2;
-        }
-      }
+    }
 
+    for (const object of this.staminaCollectibles) {
+      if (!object.collected && distance(this.player, object) < 34) {
+        object.collected = true;
+        this.player.stamina = clamp(
+          this.player.stamina + object.amount,
+          0,
+          this.player.maxStamina,
+        );
+        this.audio.collect();
+        this.message = `${object.label} ACQUIRED`;
+        this.messageTimer = 2;
+      }
     }
 
     const exit = LEVEL.exit;
