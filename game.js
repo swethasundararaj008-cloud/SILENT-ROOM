@@ -763,60 +763,72 @@ const LEVEL_PRESETS = {
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
   "final-silence": {
-    name: "THE FINAL SILENCE",
+    name: "THE FINAL SWAMP",
     enemySpeed: 98,
     hearingMultiplier: 2.15,
     timeLimit: 65,
-    objective: "REACH THE FINAL EXIT WITHOUT BEING DETECTED",
-    start: { x: 72, y: 480 },
+    objective: "ACTIVATE THE BRIDGES AND ESCAPE THE FINAL SWAMP",
+    start: { x: 72, y: 340 },
     route: [
-      { x: 90, y: 180 },
-      { x: 390, y: 95 },
-      { x: 490, y: 265 },
-      { x: 115, y: 265 },
+      { x: 250, y: 340 },
+      { x: 350, y: 270 },
+      { x: 520, y: 180 },
+      { x: 520, y: 340 },
+      { x: 650, y: 340 },
+      { x: 650, y: 270 },
+      { x: 850, y: 180 },
     ],
     route2: [
-      { x: 585, y: 435 },
-      { x: 890, y: 470 },
-      { x: 885, y: 275 },
-      { x: 585, y: 275 },
+      { x: 815, y: 475 },
+      { x: 815, y: 340 },
+      { x: 650, y: 340 },
+      { x: 650, y: 270 },
+      { x: 850, y: 180 },
     ],
     walls: [
       { x: 0, y: 0, w: WIDTH, h: 24 },
       { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
       { x: 0, y: 0, w: 24, h: HEIGHT },
       { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
-      { x: 185, y: 24, w: 24, h: 185, kind: "final" },
-      { x: 185, y: 285, w: 24, h: 231, kind: "final" },
-      { x: 445, y: 24, w: 24, h: 135, kind: "final" },
-      { x: 445, y: 235, w: 24, h: 281, kind: "final" },
-      { x: 700, y: 24, w: 24, h: 175, kind: "final" },
-      { x: 700, y: 285, w: 24, h: 231, kind: "final" },
-      { x: 24, y: 220, w: 110, h: 24, kind: "final" },
-      { x: 255, y: 220, w: 140, h: 24, kind: "final" },
-      { x: 515, y: 220, w: 135, h: 24, kind: "final" },
-      { x: 775, y: 220, w: 161, h: 24, kind: "final" },
-      { x: 85, y: 105, w: 72, h: 58, kind: "furniture" },
-      { x: 315, y: 360, w: 128, h: 52, kind: "furniture" },
-      { x: 565, y: 82, w: 82, h: 82, kind: "furniture" },
-      { x: 790, y: 365, w: 92, h: 62, kind: "furniture" },
-    ],
-    shiftWalls: [
-      { x: 270, y: 110, w: 145, h: 24, kind: "shift-a" },
-      { x: 525, y: 300, w: 24, h: 120, kind: "shift-a" },
-      { x: 520, y: 120, w: 150, h: 24, kind: "shift-b" },
-      { x: 270, y: 390, w: 24, h: 110, kind: "shift-b" },
+      { x: 210, y: 24, w: 24, h: 155, kind: "swamp" },
+      { x: 480, y: 24, w: 24, h: 155, kind: "swamp" },
+      { x: 720, y: 24, w: 24, h: 155, kind: "swamp" },
+      { x: 300, y: 385, w: 82, h: 54, kind: "furniture" },
+      { x: 585, y: 92, w: 78, h: 54, kind: "furniture" },
     ],
     movingObstacles: [
-      { x: 345, y: 275, w: 86, h: 28, kind: "moving", axis: "x", range: 86, speed: 1.2 },
-      { x: 615, y: 285, w: 30, h: 86, kind: "moving", axis: "y", range: 72, speed: 1.35 },
-      { x: 785, y: 250, w: 72, h: 30, kind: "moving", axis: "x", range: 42, speed: 1.1 },
+      { x: 235, y: 250, w: 28, h: 72, kind: "moving", axis: "y", range: 42, speed: 1.35 },
+      { x: 505, y: 250, w: 28, h: 72, kind: "moving", axis: "y", range: 42, speed: 1.45 },
+      { x: 730, y: 300, w: 72, h: 28, kind: "moving", axis: "x", range: 52, speed: 1.2 },
+    ],
+    platforms: [
+      { x: 270, y: 270, w: 80, h: 70, controlledBy: "bridge-a", active: false },
+      { x: 350, y: 180, w: 170, h: 50, controlledBy: "bridge-b", active: false },
+      { x: 540, y: 270, w: 110, h: 70, controlledBy: "bridge-c", active: false },
+      { x: 650, y: 270, w: 210, h: 70, controlledBy: "bridge-d", active: false },
+      { x: 760, y: 180, w: 96, h: 268, controlledBy: "bridge-e", active: false },
+    ],
+    environmentalSwitches: [
+      { x: 250, y: 340, radius: 18, target: "bridge-a", duration: 8, active: false },
+      { x: 350, y: 270, radius: 18, target: "bridge-b", duration: 8, active: false },
+      { x: 520, y: 340, radius: 18, target: "bridge-c", duration: 8, active: false },
+      { x: 650, y: 340, radius: 18, target: "bridge-d", duration: 8, active: false },
+      { x: 650, y: 270, radius: 18, target: "bridge-e", duration: 8, active: false },
+    ],
+    completionCheckpoints: [
+      { x: 250, y: 340, label: "ROUTE 01" },
+      { x: 520, y: 180, label: "ROUTE 02" },
+      { x: 650, y: 340, label: "ROUTE 03" },
+      { x: 850, y: 180, label: "ROUTE 04" },
     ],
     surfaces: [
-      { x: 24, y: 24, w: 161, h: 492, type: "stone", noiseMultiplier: 1.28, speedMultiplier: 0.94 },
-      { x: 209, y: 24, w: 236, h: 492, type: "wood", noiseMultiplier: 0.68, speedMultiplier: 0.84 },
-      { x: 469, y: 24, w: 231, h: 492, type: "metal", noiseMultiplier: 1.22, speedMultiplier: 1 },
-      { x: 724, y: 24, w: 212, h: 492, type: "debris", noiseMultiplier: 1.52, speedMultiplier: 0.68 },
+      { x: 24, y: 24, w: 186, h: 492, type: "mud", noiseMultiplier: 1.55, speedMultiplier: 0.58 },
+      { x: 210, y: 24, w: 60, h: 492, type: "stone", noiseMultiplier: 1.1, speedMultiplier: 0.94 },
+      { x: 270, y: 24, w: 210, h: 492, type: "mud", noiseMultiplier: 1.55, speedMultiplier: 0.58 },
+      { x: 480, y: 24, w: 60, h: 492, type: "stone", noiseMultiplier: 1.1, speedMultiplier: 0.94 },
+      { x: 540, y: 24, w: 180, h: 492, type: "mud", noiseMultiplier: 1.55, speedMultiplier: 0.58 },
+      { x: 720, y: 24, w: 40, h: 492, type: "stone", noiseMultiplier: 1.1, speedMultiplier: 0.94 },
+      { x: 760, y: 24, w: 176, h: 492, type: "mud", noiseMultiplier: 1.55, speedMultiplier: 0.58 },
     ],
     hidingAreas: [
       { x: 48, y: 392, w: 92, h: 92, kind: "hiding" },
@@ -828,9 +840,18 @@ const LEVEL_PRESETS = {
       { x: 24, y: 434, w: 82, h: 82 },
       { x: 854, y: 434, w: 82, h: 82 },
     ],
-    safeZones: [
-      { x: 75, y: 285, w: 78, h: 78, duration: 6, interval: 20, active: false },
-      { x: 815, y: 285, w: 78, h: 78, duration: 6, interval: 24, active: false },
+    safeZones: [],
+    hazardZones: [
+      { x: 24, y: 24, w: 186, h: 155, damage: 28 },
+      { x: 270, y: 24, w: 210, h: 155, damage: 28 },
+      { x: 540, y: 24, w: 180, h: 155, damage: 28 },
+      { x: 760, y: 24, w: 176, h: 155, damage: 28 },
+      { x: 24, y: 230, w: 205, h: 95, damage: 28 },
+      { x: 350, y: 230, w: 150, h: 95, damage: 28 },
+      { x: 620, y: 230, w: 316, h: 95, damage: 28 },
+      { x: 24, y: 360, w: 180, h: 156, damage: 28 },
+      { x: 310, y: 360, w: 170, h: 156, damage: 28 },
+      { x: 610, y: 360, w: 150, h: 156, damage: 28 },
     ],
     lightSources: [
       { x: 165, y: 150, radius: 112, phase: 0 },
@@ -844,12 +865,10 @@ const LEVEL_PRESETS = {
     ],
     objects: [],
     staminaCollectibles: [
-      { x: 280, y: 90, amount: 35, label: "STAMINA PACK" },
-      { x: 600, y: 470, amount: 35, label: "STAMINA PACK" },
+      { x: 250, y: 180, amount: 35, label: "STAMINA PACK" },
     ],
     restZones: [
-      { x: 48, y: 40, w: 58, h: 58 },
-      { x: 760, y: 480, w: 74, h: 36 },
+      { x: 220, y: 340, w: 58, h: 58 },
     ],
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
@@ -903,6 +922,7 @@ class LevelManager {
       safeZones: config.safeZones || [],
       hazardZones: config.hazardZones || [],
       platforms: config.platforms || [],
+      environmentalSwitches: config.environmentalSwitches || [],
       completionCheckpoints: config.completionCheckpoints || [],
       restZones: config.restZones || [],
       staminaCollectibles: config.staminaCollectibles || [],
@@ -941,6 +961,7 @@ class LevelManager {
       safeZones: [],
       hazardZones: [],
       platforms: [],
+      environmentalSwitches: [],
       completionCheckpoints: [],
       restZones: [],
       staminaCollectibles: [],
@@ -1761,7 +1782,7 @@ class Game {
         } else if (level === "final-silence") {
           status.textContent = unlocked
             ? `Unlocked · Best ${String(highScore || 0).padStart(6, "0")}`
-            : "LOCKED · Complete THE HAUNTED CHAMBER";
+            : "LOCKED · Complete THE TOXIC SWAMP";
         }
       }
     });
@@ -1994,7 +2015,8 @@ class Game {
     this.player.update(dt, this.input);
     this.updateHazards(dt);
     if (this.state !== GAME_STATES.PLAYING) return;
-    this.updateLevel4Completion();
+    this.updateRouteCompletion();
+    if (this.state !== GAME_STATES.PLAYING) return;
     this.updateScore(dt);
     this.audio.updateFootsteps(dt, this.player);
     for (const enemy of this.enemies) {
@@ -2090,18 +2112,7 @@ class Game {
 
   updateFinalEnvironment(dt) {
     this.updateHauntedEnvironment(dt);
-    LEVEL.shiftTimer -= dt;
-    if (LEVEL.shiftTimer <= 0) {
-      LEVEL.shiftPhase = (LEVEL.shiftPhase + 1) % 2;
-      LEVEL.shiftTimer = 10;
-      this.message = "THE FINAL ROOM HAS SHIFTED";
-      this.messageTimer = 2.4;
-      this.audio.tone(82, 0.28, 0.09, "sawtooth");
-    }
-    const activeKind = LEVEL.shiftPhase === 0 ? "shift-a" : "shift-b";
-    LEVEL.walls = LEVEL.walls.concat(
-      LEVEL.shiftWalls.filter((wall) => wall.kind === activeKind),
-    );
+    this.updateEnvironmentalSwitches();
   }
 
   updateHauntedEnvironment(dt) {
@@ -2138,9 +2149,13 @@ class Game {
     }
 
     for (const platform of LEVEL.platforms) {
-      const cycle =
-        (LEVEL.environmentTime + platform.phase) % platform.interval;
-      platform.active = cycle < platform.duration;
+      if (platform.controlledBy) {
+        platform.active = platform.activeUntil > LEVEL.environmentTime;
+      } else {
+        const cycle =
+          (LEVEL.environmentTime + platform.phase) % platform.interval;
+        platform.active = cycle < platform.duration;
+      }
     }
 
     LEVEL.walls = this.levelManager.activeConfig.walls
@@ -2151,6 +2166,31 @@ class Game {
           .filter((platform) => platform.active)
           .map((platform) => ({ ...platform, kind: "platform" })),
       );
+  }
+
+  updateEnvironmentalSwitches() {
+    for (const environmentalSwitch of LEVEL.environmentalSwitches) {
+      if (
+        environmentalSwitch.active ||
+        distance(this.player, environmentalSwitch) >
+          environmentalSwitch.radius + this.player.radius
+      ) {
+        continue;
+      }
+
+      environmentalSwitch.active = true;
+      const platform = LEVEL.platforms.find(
+        (item) => item.controlledBy === environmentalSwitch.target,
+      );
+      if (platform) {
+        platform.activeUntil =
+          LEVEL.environmentTime + environmentalSwitch.duration;
+        platform.active = true;
+      }
+      this.message = "ENVIRONMENTAL SWITCH ACTIVATED";
+      this.messageTimer = 2.2;
+      this.audio.tone(96, 0.22, 0.08, "sawtooth");
+    }
   }
 
   updateObjects() {
@@ -2181,7 +2221,7 @@ class Game {
 
     const exit = LEVEL.exit;
     if (
-      this.selectedLevel !== "haunted-chamber" &&
+      !["haunted-chamber", "final-silence"].includes(this.selectedLevel) &&
       this.collected === this.objects.length &&
       this.player.x > exit.x &&
       this.player.x < exit.x + exit.w &&
@@ -2192,8 +2232,13 @@ class Game {
     }
   }
 
-  updateLevel4Completion() {
-    if (this.selectedLevel !== "haunted-chamber") return;
+  updateRouteCompletion() {
+    if (
+      this.selectedLevel !== "haunted-chamber" &&
+      this.selectedLevel !== "final-silence"
+    ) {
+      return;
+    }
 
     for (const checkpoint of this.completionCheckpoints) {
       if (
@@ -2419,6 +2464,7 @@ class Game {
     this.renderSurfaces();
     this.renderHazardZones();
     this.renderPlatforms();
+    this.renderEnvironmentalSwitches();
 
     ctx.strokeStyle = "#151515";
     ctx.lineWidth = 1;
@@ -2509,6 +2555,7 @@ class Game {
       metal: "rgba(93, 105, 103, 0.24)",
       debris: "rgba(91, 71, 45, 0.34)",
       stone: "rgba(91, 91, 91, 0.24)",
+      mud: "rgba(92, 68, 38, 0.45)",
     };
     for (const surface of LEVEL.surfaces) {
       ctx.fillStyle = surfaceColors[surface.type] || "rgba(30, 30, 30, 0.2)";
@@ -2520,12 +2567,12 @@ class Game {
 
   renderExit() {
     const exit = LEVEL.exit;
-    const level4Complete =
-      this.selectedLevel === "haunted-chamber" &&
+    const routeComplete =
+      ["haunted-chamber", "final-silence"].includes(this.selectedLevel) &&
       this.completionCheckpoints.every((checkpoint) => checkpoint.visited);
     const exitReady =
-      this.selectedLevel === "haunted-chamber"
-        ? level4Complete
+      ["haunted-chamber", "final-silence"].includes(this.selectedLevel)
+        ? routeComplete
         : this.collected === this.objects.length;
     ctx.fillStyle = exitReady ? "#29402e" : "#351515";
     ctx.fillRect(exit.x, exit.y, exit.w, exit.h);
@@ -2705,6 +2752,27 @@ class Game {
         platform.x + platform.w / 2,
         platform.y + platform.h / 2,
       );
+    }
+  }
+
+  renderEnvironmentalSwitches() {
+    for (const environmentalSwitch of LEVEL.environmentalSwitches) {
+      ctx.save();
+      ctx.translate(environmentalSwitch.x, environmentalSwitch.y);
+      ctx.fillStyle = environmentalSwitch.active
+        ? "rgba(91, 166, 136, 0.62)"
+        : "rgba(177, 150, 84, 0.5)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = environmentalSwitch.active ? "#75c29c" : "#d1b568";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#c8c8c8";
+      ctx.font = "bold 8px Courier New";
+      ctx.textAlign = "center";
+      ctx.fillText(environmentalSwitch.active ? "ON" : "SW", 0, 3);
+      ctx.restore();
     }
   }
 
@@ -2905,13 +2973,13 @@ class Game {
     ctx.fillText("FINAL VICTORY", WIDTH / 2, 195);
     ctx.fillStyle = "#d8d6d1";
     ctx.font = "bold 52px Courier New";
-    ctx.fillText("THE FINAL SILENCE", WIDTH / 2, 258);
+    ctx.fillText("THE FINAL SWAMP", WIDTH / 2, 258);
     ctx.fillStyle = "#8f928d";
     ctx.font = "16px Courier New";
-    ctx.fillText("YOU OUTRAN THE DARKNESS.", WIDTH / 2, 306);
+    ctx.fillText("YOU ESCAPED THE FINAL SWAMP.", WIDTH / 2, 306);
     ctx.fillStyle = "#5d746b";
     ctx.font = "13px Courier New";
-    ctx.fillText("SILENCE RESTORED // ROOM 0234 COMPLETE", WIDTH / 2, 355);
+    ctx.fillText("SWAMP CLEARED // ROOM 0234 COMPLETE", WIDTH / 2, 355);
     ctx.fillStyle = "#777";
     ctx.font = "12px Courier New";
     ctx.fillText("ENTER / R TO RETURN TO THE FINAL ROOM", WIDTH / 2, 412);
@@ -3022,7 +3090,7 @@ class Game {
     const resourceSummary =
       `KEYS ${this.collected}/${this.objects.length} · ` +
       `PACKS ${staminaCollected}/${this.staminaCollectibles.length}` +
-      (this.selectedLevel === "haunted-chamber"
+      (["haunted-chamber", "final-silence"].includes(this.selectedLevel)
         ? ` · ROUTES ${checkpointsReached}/${this.completionCheckpoints.length}`
         : "");
 
