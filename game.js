@@ -170,10 +170,12 @@ class Player {
     this.y = y;
     this.radius = 11;
     this.speed = 150;
-    this.slowSpeed = 74;
+    this.runSpeed = 230;
     this.crouchSpeed = 62;
     this.angle = 0;
     this.noise = 0;
+    this.noiseLevel = 0;
+    this.movementMode = "idle";
     this.keys = 0;
     this.velocityX = 0;
     this.velocityY = 0;
@@ -193,7 +195,7 @@ class Player {
 
     const moving = dx !== 0 || dy !== 0;
     this.moving = moving;
-    const slow = input.isDown("Shift");
+    const running = input.isDown("Shift");
     this.crouching = input.isDown("c", "C");
 
     if (moving) {
@@ -202,8 +204,8 @@ class Player {
       dy /= length;
       const speed = this.crouching
         ? this.crouchSpeed
-        : slow
-          ? this.slowSpeed
+        : running
+          ? this.runSpeed
           : this.speed;
       const targetVelocityX = dx * speed;
       const targetVelocityY = dy * speed;
@@ -217,8 +219,16 @@ class Player {
       this.constrainToScreen();
       this.angle = Math.atan2(dy, dx);
       this.animationState = this.crouching ? "crouch" : "walk";
-      this.animationTime += dt * (this.crouching ? 5 : slow ? 6 : 9);
-      this.noise = this.crouching ? 0.12 : slow ? 0.18 : 0.45;
+      this.animationTime += dt * (this.crouching ? 5 : running ? 11 : 9);
+      this.movementMode = this.crouching
+        ? "crouching"
+        : running
+          ? "running"
+          : "walking";
+      const targetNoise = this.crouching ? 12 : running ? 88 : 42;
+      const noiseBlend = 1 - Math.exp(-7 * dt);
+      this.noiseLevel += (targetNoise - this.noiseLevel) * noiseBlend;
+      this.noise = this.noiseLevel / 100;
     } else {
       const blend = 1 - Math.exp(-10 * dt);
       this.velocityX += (0 - this.velocityX) * blend;
@@ -230,7 +240,9 @@ class Player {
       this.constrainToScreen();
       this.animationState = this.crouching ? "crouch" : "idle";
       this.animationTime += dt * (this.crouching ? 2 : 3);
-      this.noise = 0;
+      this.movementMode = "idle";
+      this.noiseLevel = Math.max(0, this.noiseLevel - 28 * dt);
+      this.noise = this.noiseLevel / 100;
     }
   }
 
@@ -253,14 +265,26 @@ class Enemy {
     this.speed = speed;
     this.alertTimer = 0;
     this.lastSeen = { x: this.x, y: this.y };
+    this.awareness = 0;
+    this.heard = false;
   }
 
   update(dt, player) {
     const playerDistance = distance(this, player);
     const visible = canSee(this, player);
-    const heard = player.noise > 0 && playerDistance < 145 * player.noise;
+    const hearingRange = 55 + player.noise * 170;
+    this.heard = player.noise > 0.08 && playerDistance < hearingRange;
 
-    if (visible || heard) {
+    if (visible) {
+      this.awareness = 1;
+    } else if (this.heard) {
+      const awarenessGain = 0.75 + player.noise * 1.8;
+      this.awareness = Math.min(1, this.awareness + dt * awarenessGain);
+    } else {
+      this.awareness = Math.max(0, this.awareness - dt * 0.28);
+    }
+
+    if (visible || this.awareness >= 0.65) {
       this.state = "chase";
       this.alertTimer = 3.5;
       this.lastSeen.x = player.x;
@@ -849,7 +873,7 @@ class Game {
 
   renderHUD() {
     ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
-    ctx.fillRect(24, 24, 260, 50);
+    ctx.fillRect(24, 24, 300, 50);
     ctx.fillStyle = "#aaa";
     ctx.font = "13px Courier New";
     ctx.textAlign = "left";
@@ -871,7 +895,49 @@ class Game {
     ctx.textAlign = "right";
     ctx.fillStyle = "#555";
     ctx.font = "12px Courier New";
-    ctx.fillText("SHIFT: SLOW  |  C: CROUCH  |  ESC: PAUSE", WIDTH - 42, 55);
+    ctx.fillText("SHIFT: RUN  |  C: CROUCH  |  ESC: PAUSE", WIDTH - 42, 55);
+
+    this.renderNoiseMeter();
+  }
+
+  renderNoiseMeter() {
+    const noise = this.player.noiseLevel;
+    const mode = this.player.movementMode.toUpperCase();
+    const status = noise < 25 ? "QUIET" : noise < 55 ? "AUDIBLE" : "LOUD";
+    const meterX = 24;
+    const meterY = 82;
+    const meterWidth = 210;
+    const meterHeight = 28;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    ctx.fillRect(meterX, meterY, meterWidth, meterHeight);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#777";
+    ctx.font = "10px Courier New";
+    ctx.fillText(`NOISE  ${mode}`, meterX + 10, meterY + 11);
+
+    const barX = meterX + 82;
+    const barY = meterY + 7;
+    const barWidth = meterWidth - 92;
+    const barHeight = 9;
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    const fillWidth = (barWidth * noise) / 100;
+    ctx.fillStyle =
+      noise < 25 ? "#698c72" : noise < 55 ? "#b7a05d" : "#9d3030";
+    ctx.fillRect(barX, barY, fillWidth, barHeight);
+    ctx.strokeStyle = "#444";
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+    ctx.fillStyle = "#777";
+    ctx.font = "9px Courier New";
+    ctx.textAlign = "right";
+    ctx.fillText(
+      `${status} ${Math.round(noise)}%`,
+      meterX + meterWidth - 10,
+      meterY + 22,
+    );
   }
 
   renderOverlay(title, subtitle) {
