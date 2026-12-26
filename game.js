@@ -253,6 +253,94 @@ class Player {
   }
 }
 
+const PATH_GRID_SIZE = 24;
+
+function isPointBlocked(x, y, radius) {
+  return LEVEL.walls.some((wall) =>
+    circleRectOverlap({ x, y, radius }, wall),
+  );
+}
+
+function nearestPassableGrid(x, y, radius) {
+  const baseX = Math.floor(x / PATH_GRID_SIZE);
+  const baseY = Math.floor(y / PATH_GRID_SIZE);
+  for (let ring = 0; ring < 12; ring += 1) {
+    for (let offsetX = -ring; offsetX <= ring; offsetX += 1) {
+      for (let offsetY = -ring; offsetY <= ring; offsetY += 1) {
+        if (Math.abs(offsetX) !== ring && Math.abs(offsetY) !== ring) continue;
+        const gridX = baseX + offsetX;
+        const gridY = baseY + offsetY;
+        if (gridX < 1 || gridY < 1) continue;
+        if (gridX > Math.floor(WIDTH / PATH_GRID_SIZE) - 2) continue;
+        if (gridY > Math.floor(HEIGHT / PATH_GRID_SIZE) - 2) continue;
+        const pointX = gridX * PATH_GRID_SIZE + PATH_GRID_SIZE / 2;
+        const pointY = gridY * PATH_GRID_SIZE + PATH_GRID_SIZE / 2;
+        if (!isPointBlocked(pointX, pointY, radius)) {
+          return { x: gridX, y: gridY };
+        }
+      }
+    }
+  }
+  return { x: baseX, y: baseY };
+}
+
+function findPath(start, target, radius) {
+  const startGrid = nearestPassableGrid(start.x, start.y, radius);
+  const targetGrid = nearestPassableGrid(target.x, target.y, radius);
+  const key = (x, y) => `${x},${y}`;
+  const queue = [startGrid];
+  const visited = new Set([key(startGrid.x, startGrid.y)]);
+  const previous = new Map();
+  const directions = [
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+    { x: 0, y: 1 },
+    { x: 0, y: -1 },
+  ];
+  let queueIndex = 0;
+
+  while (queueIndex < queue.length) {
+    const current = queue[queueIndex];
+    queueIndex += 1;
+    if (current.x === targetGrid.x && current.y === targetGrid.y) break;
+
+    for (const direction of directions) {
+      const next = {
+        x: current.x + direction.x,
+        y: current.y + direction.y,
+      };
+      const nextKey = key(next.x, next.y);
+      if (visited.has(nextKey)) continue;
+      if (next.x < 1 || next.y < 1) continue;
+      if (next.x > Math.floor(WIDTH / PATH_GRID_SIZE) - 2) continue;
+      if (next.y > Math.floor(HEIGHT / PATH_GRID_SIZE) - 2) continue;
+      const pointX = next.x * PATH_GRID_SIZE + PATH_GRID_SIZE / 2;
+      const pointY = next.y * PATH_GRID_SIZE + PATH_GRID_SIZE / 2;
+      if (isPointBlocked(pointX, pointY, radius)) continue;
+      visited.add(nextKey);
+      previous.set(nextKey, current);
+      queue.push(next);
+    }
+  }
+
+  const path = [];
+  let current = targetGrid;
+  const targetKey = key(targetGrid.x, targetGrid.y);
+  if (visited.has(targetKey)) {
+    while (current) {
+      path.unshift({
+        x: current.x * PATH_GRID_SIZE + PATH_GRID_SIZE / 2,
+        y: current.y * PATH_GRID_SIZE + PATH_GRID_SIZE / 2,
+      });
+      current = previous.get(key(current.x, current.y));
+    }
+  }
+
+  path.unshift({ x: start.x, y: start.y });
+  path.push({ x: target.x, y: target.y });
+  return path;
+}
+
 class Enemy {
   constructor(points, speed = 68) {
     this.points = points;
@@ -261,63 +349,153 @@ class Enemy {
     this.y = points[0].y;
     this.radius = 14;
     this.angle = 0;
-    this.state = "patrol";
+    this.state = "idle";
     this.speed = speed;
-    this.alertTimer = 0;
-    this.lastSeen = { x: this.x, y: this.y };
+    this.idleTimer = 1.2;
+    this.investigateTimer = 0;
+    this.searchTimer = 0;
+    this.searchIndex = 0;
+    this.searchPoints = [];
+    this.investigateTarget = { x: this.x, y: this.y };
+    this.returnTarget = points[0];
     this.awareness = 0;
     this.heard = false;
+    this.path = [];
+    this.pathIndex = 0;
+    this.destinationKey = "";
   }
 
   update(dt, player) {
     const playerDistance = distance(this, player);
     const visible = canSee(this, player);
-    const hearingRange = 55 + player.noise * 170;
-    this.heard = player.noise > 0.08 && playerDistance < hearingRange;
+    const hearingRange = 45 + player.noise * 170;
+    this.heard = player.noise > 0.16 && playerDistance < hearingRange;
 
     if (visible) {
-      this.awareness = 1;
-    } else if (this.heard) {
+      game.caught();
+      return;
+    }
+
+    if (this.heard) {
       const awarenessGain = 0.75 + player.noise * 1.8;
       this.awareness = Math.min(1, this.awareness + dt * awarenessGain);
+      this.beginInvestigate(player);
     } else {
-      this.awareness = Math.max(0, this.awareness - dt * 0.28);
+      this.awareness = Math.max(0, this.awareness - dt * 0.25);
     }
 
-    if (visible || this.awareness >= 0.65) {
-      this.state = "chase";
-      this.alertTimer = 3.5;
-      this.lastSeen.x = player.x;
-      this.lastSeen.y = player.y;
-    } else if (this.state === "chase") {
-      this.alertTimer -= dt;
-      if (this.alertTimer <= 0) this.state = "patrol";
+    if (this.state === "idle") {
+      this.idleTimer -= dt;
+      if (this.idleTimer <= 0) this.state = "patrol";
+    } else if (this.state === "patrol") {
+      this.updatePatrol(dt);
+    } else if (this.state === "investigate") {
+      this.updateInvestigate(dt);
+    } else if (this.state === "search") {
+      this.updateSearch(dt);
+    } else if (this.state === "return") {
+      this.updateReturn(dt);
     }
+  }
 
-    if (this.state === "chase") {
-      this.moveToward(this.lastSeen.x, this.lastSeen.y, dt, 112);
-      if (distance(this, player) < this.radius + player.radius + 3) {
-        game.caught();
-      }
-    } else {
-      const target = this.points[this.pointIndex];
-      this.moveToward(target.x, target.y, dt, this.speed);
-      if (distance(this, target) < 12) {
-        this.pointIndex = (this.pointIndex + 1) % this.points.length;
+  beginInvestigate(player) {
+    this.investigateTarget = { x: player.x, y: player.y };
+    this.investigateTimer = 5;
+    if (this.state !== "investigate") {
+      this.state = "investigate";
+      this.awareness = Math.max(this.awareness, 0.45);
+    }
+    this.setDestination(this.investigateTarget);
+  }
+
+  updateInvestigate(dt) {
+    this.investigateTimer -= dt;
+    const reached = this.moveAlongPath(dt, this.speed * 1.35);
+    if (reached || this.investigateTimer <= 0) {
+      this.beginSearch();
+    }
+  }
+
+  beginSearch() {
+    const origin = this.investigateTarget;
+    this.searchPoints = [
+      { x: origin.x, y: origin.y },
+      { x: origin.x + 55, y: origin.y },
+      { x: origin.x, y: origin.y + 55 },
+      { x: origin.x - 55, y: origin.y },
+      { x: origin.x, y: origin.y - 55 },
+    ];
+    this.searchIndex = 0;
+    this.searchTimer = 5;
+    this.state = "search";
+    this.setDestination(this.searchPoints[0]);
+  }
+
+  updateSearch(dt) {
+    this.searchTimer -= dt;
+    const reached = this.moveAlongPath(dt, this.speed * 0.9);
+    if (reached) {
+      this.searchIndex += 1;
+      if (this.searchIndex < this.searchPoints.length) {
+        this.setDestination(this.searchPoints[this.searchIndex]);
       }
     }
+    if (this.searchTimer <= 0 || this.searchIndex >= this.searchPoints.length) {
+      this.beginReturn();
+    }
+  }
+
+  beginReturn() {
+    this.returnTarget = this.points[this.pointIndex];
+    this.state = "return";
+    this.setDestination(this.returnTarget);
+  }
+
+  updateReturn(dt) {
+    const reached = this.moveAlongPath(dt, this.speed);
+    if (reached) {
+      this.state = "patrol";
+      this.awareness = 0;
+    }
+  }
+
+  updatePatrol(dt) {
+    const target = this.points[this.pointIndex];
+    this.setDestination(target);
+    const reached = this.moveAlongPath(dt, this.speed);
+    if (reached) {
+      this.pointIndex = (this.pointIndex + 1) % this.points.length;
+    }
+  }
+
+  setDestination(target) {
+    const key = `${Math.round(target.x)},${Math.round(target.y)}`;
+    if (key === this.destinationKey) return;
+    this.destinationKey = key;
+    this.path = findPath(this, target, this.radius);
+    this.pathIndex = 0;
+  }
+
+  moveAlongPath(dt, speed) {
+    if (this.pathIndex >= this.path.length) return true;
+    const target = this.path[this.pathIndex];
+    const reached = this.moveToward(target.x, target.y, dt, speed);
+    if (reached) this.pathIndex += 1;
+    return this.pathIndex >= this.path.length;
   }
 
   moveToward(targetX, targetY, dt, speed) {
     const dx = targetX - this.x;
     const dy = targetY - this.y;
     const length = Math.hypot(dx, dy);
-    if (length < 1) return;
+    if (length < 2) return true;
     this.angle = Math.atan2(dy, dx);
-    this.x += (dx / length) * speed * dt;
+    const step = Math.min(speed * dt, length);
+    this.x += (dx / length) * step;
     resolveWallCollision(this, "x");
-    this.y += (dy / length) * speed * dt;
+    this.y += (dy / length) * step;
     resolveWallCollision(this, "y");
+    return Math.hypot(targetX - this.x, targetY - this.y) < 2;
   }
 }
 
@@ -779,7 +957,14 @@ class Game {
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = this.enemy.state === "chase" ? "#a31c1c" : "#5d1515";
+    const enemyColors = {
+      idle: "#4d4d4d",
+      patrol: "#5d1515",
+      investigate: "#8a4424",
+      search: "#9a7425",
+      return: "#355d50",
+    };
+    ctx.fillStyle = enemyColors[this.enemy.state] || "#5d1515";
     ctx.beginPath();
     ctx.arc(0, 0, this.enemy.radius, 0, TAU);
     ctx.fill();
@@ -878,9 +1063,19 @@ class Game {
     ctx.font = "13px Courier New";
     ctx.textAlign = "left";
     ctx.fillText(`KEYS: ${this.collected} / ${this.objects.length}`, 42, 55);
-    ctx.fillStyle = this.enemy.state === "chase" ? "#aa2929" : "#777";
+    const stateLabels = {
+      idle: "IDLE",
+      patrol: "PATROL",
+      investigate: "INVESTIGATING",
+      search: "SEARCHING",
+      return: "RETURNING",
+    };
+    ctx.fillStyle = this.enemy.state === "investigate" ||
+      this.enemy.state === "search"
+      ? "#aa2929"
+      : "#777";
     ctx.fillText(
-      this.enemy.state === "chase" ? "PRESENCE: HUNTING" : "PRESENCE: UNKNOWN",
+      `PRESENCE: ${stateLabels[this.enemy.state] || "UNKNOWN"}`,
       130,
       55,
     );
@@ -898,6 +1093,7 @@ class Game {
     ctx.fillText("SHIFT: RUN  |  C: CROUCH  |  ESC: PAUSE", WIDTH - 42, 55);
 
     this.renderNoiseMeter();
+    this.renderAwarenessIndicator();
   }
 
   renderNoiseMeter() {
@@ -938,6 +1134,38 @@ class Game {
       meterX + meterWidth - 10,
       meterY + 22,
     );
+  }
+
+  renderAwarenessIndicator() {
+    const awareness = this.enemy.awareness * 100;
+    const meterX = 24;
+    const meterY = 114;
+    const meterWidth = 210;
+    const meterHeight = 26;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    ctx.fillRect(meterX, meterY, meterWidth, meterHeight);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#777";
+    ctx.font = "10px Courier New";
+    ctx.fillText("AWARENESS", meterX + 10, meterY + 11);
+
+    const barX = meterX + 82;
+    const barY = meterY + 7;
+    const barWidth = meterWidth - 92;
+    const barHeight = 9;
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+    ctx.fillStyle =
+      awareness < 35 ? "#698c72" : awareness < 65 ? "#b7a05d" : "#9d3030";
+    ctx.fillRect(barX, barY, (barWidth * awareness) / 100, barHeight);
+    ctx.strokeStyle = "#444";
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+    ctx.fillStyle = "#777";
+    ctx.font = "9px Courier New";
+    ctx.textAlign = "right";
+    ctx.fillText(`${Math.round(awareness)}%`, meterX + meterWidth - 10, meterY + 22);
   }
 
   renderOverlay(title, subtitle) {
