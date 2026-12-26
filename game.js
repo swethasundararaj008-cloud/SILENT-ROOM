@@ -150,21 +150,48 @@ const LEVEL_PRESETS = {
     objects: [],
     exit: { x: 858, y: 442, w: 64, h: 74 },
   },
-  "long-hall": {
-    name: "THE LONG HALL",
-    enemySpeed: 88,
-    objective: "COLLECT ALL THREE KEYS AND ESCAPE",
-    start: { x: 76, y: 290 },
+  "shifting-shadows": {
+    name: "SHIFTING SHADOWS",
+    enemySpeed: 76,
+    hearingMultiplier: 1.45,
+    timeLimit: 75,
+    objective: "REACH THE EXIT BEFORE THE ROOM SHIFTS",
+    start: { x: 72, y: 475 },
     route: [
-      { x: 680, y: 74 },
-      { x: 890, y: 74 },
-      { x: 890, y: 360 },
-      { x: 690, y: 360 },
-      { x: 580, y: 360 },
+      { x: 820, y: 82 },
+      { x: 660, y: 82 },
+      { x: 660, y: 250 },
+      { x: 820, y: 250 },
     ],
-    walls: STANDARD_WALLS,
-    objects: STANDARD_OBJECTS,
-    exit: { x: 864, y: 454, w: 52, h: 54 },
+    walls: [
+      { x: 0, y: 0, w: WIDTH, h: 24 },
+      { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
+      { x: 0, y: 0, w: 24, h: HEIGHT },
+      { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
+      { x: 160, y: 24, w: 24, h: 210, kind: "shifting" },
+      { x: 160, y: 330, w: 24, h: 186, kind: "shifting" },
+      { x: 310, y: 110, w: 190, h: 24, kind: "shifting" },
+      { x: 310, y: 310, w: 190, h: 24, kind: "shifting" },
+      { x: 620, y: 24, w: 24, h: 180, kind: "shifting" },
+      { x: 620, y: 300, w: 24, h: 216, kind: "shifting" },
+    ],
+    shiftWalls: [
+      { x: 220, y: 220, w: 175, h: 24, kind: "shift-a" },
+      { x: 480, y: 170, w: 24, h: 165, kind: "shift-a" },
+      { x: 300, y: 430, w: 210, h: 24, kind: "shift-b" },
+      { x: 530, y: 250, w: 145, h: 24, kind: "shift-b" },
+    ],
+    movingObstacles: [
+      { x: 375, y: 245, w: 74, h: 30, kind: "moving", axis: "x", range: 74, speed: 0.75 },
+      { x: 705, y: 345, w: 35, h: 74, kind: "moving", axis: "y", range: 60, speed: 0.95 },
+    ],
+    surfaces: [
+      { x: 24, y: 24, w: 136, h: 492, type: "wood", noiseMultiplier: 0.82, speedMultiplier: 0.92 },
+      { x: 184, y: 24, w: 436, h: 492, type: "metal", noiseMultiplier: 1.18, speedMultiplier: 1 },
+      { x: 644, y: 24, w: 292, h: 492, type: "debris", noiseMultiplier: 1.38, speedMultiplier: 0.78 },
+    ],
+    objects: [],
+    exit: { x: 858, y: 68, w: 64, h: 74 },
   },
   "dark-wing": {
     name: "DARKENED WING",
@@ -214,6 +241,9 @@ class Player {
     this.animationState = "idle";
     this.crouching = false;
     this.moving = false;
+    this.surfaceType = "normal";
+    this.surfaceNoiseMultiplier = 1;
+    this.surfaceSpeedMultiplier = 1;
   }
 
   update(dt, input) {
@@ -238,8 +268,13 @@ class Player {
         : running
           ? this.runSpeed
           : this.speed;
-      const targetVelocityX = dx * speed;
-      const targetVelocityY = dy * speed;
+      const surface = this.getSurface();
+      this.surfaceType = surface.type;
+      this.surfaceNoiseMultiplier = surface.noiseMultiplier;
+      this.surfaceSpeedMultiplier = surface.speedMultiplier;
+      const surfaceSpeed = speed * this.surfaceSpeedMultiplier;
+      const targetVelocityX = dx * surfaceSpeed;
+      const targetVelocityY = dy * surfaceSpeed;
       const blend = 1 - Math.exp(-12 * dt);
       this.velocityX += (targetVelocityX - this.velocityX) * blend;
       this.velocityY += (targetVelocityY - this.velocityY) * blend;
@@ -256,7 +291,9 @@ class Player {
         : running
           ? "running"
           : "walking";
-      const targetNoise = this.crouching ? 12 : running ? 88 : 42;
+      const targetNoise =
+        (this.crouching ? 12 : running ? 88 : 42) *
+        this.surfaceNoiseMultiplier;
       const noiseBlend = 1 - Math.exp(-7 * dt);
       this.noiseLevel += (targetNoise - this.noiseLevel) * noiseBlend;
       this.noise = this.noiseLevel / 100;
@@ -281,6 +318,23 @@ class Player {
     const margin = 22;
     this.x = clamp(this.x, 24 + margin, WIDTH - 24 - margin);
     this.y = clamp(this.y, 24 + margin, HEIGHT - 24 - margin);
+  }
+
+  getSurface() {
+    const surface = LEVEL.surfaces.find(
+      (item) =>
+        this.x >= item.x &&
+        this.x <= item.x + item.w &&
+        this.y >= item.y &&
+        this.y <= item.y + item.h,
+    );
+    return (
+      surface || {
+        type: "normal",
+        noiseMultiplier: 1,
+        speedMultiplier: 1,
+      }
+    );
   }
 }
 
@@ -373,7 +427,7 @@ function findPath(start, target, radius) {
 }
 
 class Enemy {
-  constructor(points, speed = 68, simpleAI = false) {
+  constructor(points, speed = 68, simpleAI = false, hearingMultiplier = 1) {
     this.points = points;
     this.pointIndex = 0;
     this.x = points[0].x;
@@ -383,6 +437,7 @@ class Enemy {
     this.state = "idle";
     this.speed = speed;
     this.simpleAI = simpleAI;
+    this.hearingMultiplier = hearingMultiplier;
     this.idleTimer = 1.2;
     this.investigateTimer = 0;
     this.searchTimer = 0;
@@ -400,7 +455,8 @@ class Enemy {
   update(dt, player) {
     const playerDistance = distance(this, player);
     const visible = canSee(this, player);
-    const hearingRange = 45 + player.noise * 170;
+    const hearingRange =
+      (45 + player.noise * 170) * this.hearingMultiplier;
     this.heard = player.noise > 0.16 && playerDistance < hearingRange;
 
     if (visible) {
@@ -627,17 +683,28 @@ class Game {
     LEVEL.objects = preset.objects.map((object) => ({ ...object }));
     LEVEL.exit = { ...preset.exit };
     LEVEL.objective = preset.objective;
+    LEVEL.surfaces = (preset.surfaces || []).map((surface) => ({ ...surface }));
+    LEVEL.shiftWalls = (preset.shiftWalls || []).map((wall) => ({ ...wall }));
+    LEVEL.movingObstacles = (preset.movingObstacles || []).map(
+      (obstacle) => ({ ...obstacle, baseX: obstacle.x, baseY: obstacle.y }),
+    );
+    LEVEL.shiftPhase = 0;
+    LEVEL.shiftTimer = 12;
+    LEVEL.environmentTime = 0;
     this.player = new Player(preset.start.x, preset.start.y);
     this.enemy = new Enemy(
       preset.route,
       preset.enemySpeed,
       preset.simpleAI === true,
+      preset.hearingMultiplier || 1,
     );
     this.objects = LEVEL.objects.map((object) => ({ ...object, collected: false }));
     this.collected = 0;
     this.message = "";
     this.messageTimer = 0;
     this.flash = 0;
+    this.timeRemaining = preset.timeLimit || null;
+    this.timeLimit = preset.timeLimit || null;
   }
 
   loadProgress() {
@@ -728,16 +795,16 @@ class Game {
       const level = card.dataset.level;
       const unlocked =
         level === "quiet-room" ||
-        (level === "long-hall" && this.progress.level2Unlocked);
+        (level === "shifting-shadows" && this.progress.level2Unlocked);
       card.classList.toggle("is-locked", !unlocked);
       card.setAttribute("aria-disabled", String(!unlocked));
       const status = card.querySelector("small");
       if (status) {
         if (level === "quiet-room") {
           status.textContent = "Tutorial · Reach the exit";
-        } else if (level === "long-hall") {
+        } else if (level === "shifting-shadows") {
           status.textContent = this.progress.level2Unlocked
-            ? "Unlocked · 3 keys"
+            ? "Unlocked · Timed escape"
             : "LOCKED · Complete THE QUIET ROOM";
         } else {
           status.textContent = "LOCKED · Complete Level 2";
@@ -829,7 +896,11 @@ class Game {
 
   update(dt) {
     if (this.input.wasPressed("Enter", " ")) {
-      if (this.state === "won" || this.state === "lost") {
+      if (
+        this.state === "won" ||
+        this.state === "lost" ||
+        this.state === "timed-out"
+      ) {
         this.audio.unlock();
         this.reset();
         this.state = "playing";
@@ -847,6 +918,16 @@ class Game {
 
     if (this.state !== "playing") return;
 
+    this.updateEnvironment(dt);
+    if (this.timeRemaining !== null) {
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      if (this.timeRemaining <= 0) {
+        this.state = "timed-out";
+        this.audio.alert();
+        return;
+      }
+    }
+
     this.player.update(dt, this.input);
     this.enemy.update(dt, this.player);
     this.updateObjects();
@@ -855,6 +936,37 @@ class Game {
 
     if (this.input.wasPressed("e", "E")) {
       this.interact();
+    }
+
+    updateEnvironment(dt) {
+      if (this.selectedLevel !== "shifting-shadows") return;
+      LEVEL.environmentTime += dt;
+      LEVEL.shiftTimer -= dt;
+
+      if (LEVEL.shiftTimer <= 0) {
+        LEVEL.shiftPhase = (LEVEL.shiftPhase + 1) % 2;
+        LEVEL.shiftTimer = 12;
+        this.message = "THE ROOM HAS SHIFTED";
+        this.messageTimer = 2.2;
+        this.audio.tone(96, 0.22, 0.08, "sawtooth");
+      }
+
+      for (const obstacle of LEVEL.movingObstacles) {
+        const offset =
+          Math.sin(LEVEL.environmentTime * obstacle.speed) * obstacle.range;
+        obstacle.x =
+          obstacle.baseX + (obstacle.axis === "x" ? offset : 0);
+        obstacle.y =
+          obstacle.baseY + (obstacle.axis === "y" ? offset : 0);
+      }
+
+      const activeKind = LEVEL.shiftPhase === 0 ? "shift-a" : "shift-b";
+      LEVEL.walls = LEVEL_PRESETS[this.selectedLevel].walls
+        .map((wall) => ({ ...wall }))
+        .concat(
+          LEVEL.shiftWalls.filter((wall) => wall.kind === activeKind),
+          LEVEL.movingObstacles,
+        );
     }
   }
 
@@ -925,6 +1037,9 @@ class Game {
 
     if (this.state === "paused") this.renderOverlay("PAUSED", "ESC TO RESUME");
     if (this.state === "lost") this.renderOverlay("YOU WERE FOUND", "ENTER / R TO RESTART");
+    if (this.state === "timed-out") {
+      this.renderOverlay("TIME EXPIRED", "ENTER / R TO TRY AGAIN");
+    }
     if (this.state === "won") {
       const subtitle =
         this.selectedLevel === "quiet-room"
@@ -1022,6 +1137,8 @@ class Game {
     ctx.fillStyle = "#0d0d0d";
     ctx.fillRect(24, 24, WIDTH - 48, HEIGHT - 48);
 
+    this.renderSurfaces();
+
     ctx.strokeStyle = "#151515";
     ctx.lineWidth = 1;
     for (let x = 24; x < WIDTH; x += 32) {
@@ -1029,6 +1146,20 @@ class Game {
       ctx.moveTo(x, 24);
       ctx.lineTo(x, HEIGHT - 24);
       ctx.stroke();
+    }
+
+    renderSurfaces() {
+      const surfaceColors = {
+        wood: "rgba(74, 52, 36, 0.32)",
+        metal: "rgba(93, 105, 103, 0.24)",
+        debris: "rgba(91, 71, 45, 0.34)",
+      };
+      for (const surface of LEVEL.surfaces) {
+        ctx.fillStyle = surfaceColors[surface.type] || "rgba(30, 30, 30, 0.2)";
+        ctx.fillRect(surface.x, surface.y, surface.w, surface.h);
+        ctx.strokeStyle = "rgba(180, 180, 180, 0.08)";
+        ctx.strokeRect(surface.x, surface.y, surface.w, surface.h);
+      }
     }
     for (let y = 24; y < HEIGHT; y += 32) {
       ctx.beginPath();
@@ -1047,6 +1178,12 @@ class Game {
       } else if (wall.kind === "obstacle") {
         ctx.fillStyle = "#2f3030";
         ctx.strokeStyle = "#4c4c4c";
+      } else if (wall.kind === "moving") {
+        ctx.fillStyle = "#623b3b";
+        ctx.strokeStyle = "#b27171";
+      } else if (wall.kind === "shift-a" || wall.kind === "shift-b") {
+        ctx.fillStyle = "#433a51";
+        ctx.strokeStyle = "#806d95";
       } else {
         ctx.fillStyle = "#282828";
         ctx.strokeStyle = "#3c3c3c";
@@ -1246,13 +1383,22 @@ class Game {
     ctx.font = "12px Courier New";
     ctx.fillText("SHIFT: RUN  |  C: CROUCH  |  ESC: PAUSE", WIDTH - 42, 55);
 
+    if (this.timeRemaining !== null) {
+      const seconds = Math.ceil(this.timeRemaining);
+      ctx.textAlign = "right";
+      ctx.fillStyle = seconds <= 15 ? "#b43131" : "#c1aa72";
+      ctx.font = "bold 16px Courier New";
+      ctx.fillText(`TIME  00:${String(seconds).padStart(2, "0")}`, WIDTH - 42, 82);
+    }
+
     this.renderNoiseMeter();
     this.renderAwarenessIndicator();
   }
 
   renderNoiseMeter() {
     const noise = this.player.noiseLevel;
-    const mode = this.player.movementMode.toUpperCase();
+    const mode =
+      `${this.player.movementMode.toUpperCase()} / ${this.player.surfaceType.toUpperCase()}`;
     const status = noise < 25 ? "QUIET" : noise < 55 ? "AUDIBLE" : "LOUD";
     const meterX = 24;
     const meterY = 82;
