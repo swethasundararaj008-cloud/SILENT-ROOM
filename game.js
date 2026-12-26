@@ -161,7 +161,7 @@ const LEVEL_PRESETS = {
     route: [
       { x: 820, y: 82 },
       { x: 660, y: 82 },
-      { x: 660, y: 250 },
+      { x: 675, y: 315 },
       { x: 820, y: 250 },
     ],
     walls: [
@@ -202,16 +202,16 @@ const LEVEL_PRESETS = {
     objective: "FIND A SAFE ROUTE TO THE EXIT",
     start: { x: 72, y: 474 },
     route: [
-      { x: 108, y: 160 },
+      { x: 90, y: 180 },
       { x: 420, y: 160 },
       { x: 420, y: 80 },
       { x: 108, y: 80 },
     ],
     route2: [
       { x: 540, y: 420 },
-      { x: 870, y: 420 },
+      { x: 895, y: 470 },
       { x: 870, y: 270 },
-      { x: 540, y: 270 },
+      { x: 580, y: 270 },
     ],
     walls: [
       { x: 0, y: 0, w: WIDTH, h: 24 },
@@ -261,14 +261,14 @@ const LEVEL_PRESETS = {
     objective: "USE SILENCE AND SAFE ZONES TO REACH THE EXIT",
     start: { x: 72, y: 480 },
     route: [
-      { x: 110, y: 100 },
+      { x: 90, y: 180 },
       { x: 420, y: 100 },
-      { x: 420, y: 270 },
+      { x: 520, y: 270 },
       { x: 110, y: 270 },
     ],
     route2: [
       { x: 580, y: 430 },
-      { x: 860, y: 430 },
+      { x: 890, y: 470 },
       { x: 860, y: 270 },
       { x: 580, y: 270 },
     ],
@@ -323,15 +323,15 @@ const LEVEL_PRESETS = {
     objective: "REACH THE FINAL EXIT WITHOUT BEING DETECTED",
     start: { x: 72, y: 480 },
     route: [
-      { x: 115, y: 95 },
+      { x: 90, y: 180 },
       { x: 390, y: 95 },
-      { x: 390, y: 265 },
+      { x: 490, y: 265 },
       { x: 115, y: 265 },
     ],
     route2: [
       { x: 585, y: 435 },
-      { x: 855, y: 435 },
-      { x: 855, y: 275 },
+      { x: 890, y: 470 },
+      { x: 885, y: 275 },
       { x: 585, y: 275 },
     ],
     walls: [
@@ -497,10 +497,74 @@ const circleRectOverlap = (circle, rect) => {
   const nearestX = clamp(circle.x, rect.x, rect.x + rect.w);
   const nearestY = clamp(circle.y, rect.y, rect.y + rect.h);
   return (
-    (circle.x - nearestX) ** 2 + (circle.y - nearestY) ** 2 <
+    (circle.x - nearestX) ** 2 + (circle.y - nearestY) ** 2 <=
     circle.radius ** 2
   );
 };
+
+function getSolidWalls() {
+  return LEVEL.walls;
+}
+
+function resolveCircleAgainstWalls(entity, axis) {
+  let moved = false;
+  for (let pass = 0; pass < 4; pass += 1) {
+    let changed = false;
+    for (const wall of getSolidWalls()) {
+      if (!circleRectOverlap(entity, wall)) continue;
+
+      if (axis === "x") {
+        const left = wall.x - entity.radius;
+        const right = wall.x + wall.w + entity.radius;
+        entity.x = Math.abs(entity.x - left) < Math.abs(entity.x - right)
+          ? left
+          : right;
+      } else {
+        const top = wall.y - entity.radius;
+        const bottom = wall.y + wall.h + entity.radius;
+        entity.y = Math.abs(entity.y - top) < Math.abs(entity.y - bottom)
+          ? top
+          : bottom;
+      }
+      changed = true;
+      moved = true;
+    }
+    if (!changed) break;
+  }
+  return moved;
+}
+
+function moveCircleEntity(entity, deltaX, deltaY) {
+  const distanceToMove = Math.hypot(deltaX, deltaY);
+  const maxStep = Math.max(2, entity.radius * 0.45);
+  const steps = Math.max(1, Math.ceil(distanceToMove / maxStep));
+  const stepX = deltaX / steps;
+  const stepY = deltaY / steps;
+
+  for (let step = 0; step < steps; step += 1) {
+    entity.x += stepX;
+    resolveCircleAgainstWalls(entity, "x");
+    entity.y += stepY;
+    resolveCircleAgainstWalls(entity, "y");
+  }
+}
+
+function resolveCharacterCollision(player, enemy) {
+  const dx = enemy.x - player.x;
+  const dy = enemy.y - player.y;
+  const distanceBetween = Math.hypot(dx, dy);
+  const minimumDistance = player.radius + enemy.radius;
+  if (distanceBetween >= minimumDistance) return false;
+
+  const normalX = distanceBetween > 0 ? dx / distanceBetween : 1;
+  const normalY = distanceBetween > 0 ? dy / distanceBetween : 0;
+  const overlap = minimumDistance - distanceBetween;
+  enemy.x += normalX * overlap;
+  enemy.y += normalY * overlap;
+  resolveCircleAgainstWalls(enemy, "x");
+  resolveCircleAgainstWalls(enemy, "y");
+  return true;
+}
 
 class Player {
   constructor(x, y) {
@@ -577,10 +641,11 @@ class Player {
       const blend = 1 - Math.exp(-12 * dt);
       this.velocityX += (targetVelocityX - this.velocityX) * blend;
       this.velocityY += (targetVelocityY - this.velocityY) * blend;
-      this.x += this.velocityX * dt;
-      resolveWallCollision(this, "x");
-      this.y += this.velocityY * dt;
-      resolveWallCollision(this, "y");
+      moveCircleEntity(
+        this,
+        this.velocityX * dt,
+        this.velocityY * dt,
+      );
       this.constrainToScreen();
       this.angle = Math.atan2(dy, dx);
       this.animationState = this.crouching ? "crouch" : "walk";
@@ -604,10 +669,11 @@ class Player {
       const blend = 1 - Math.exp(-10 * dt);
       this.velocityX += (0 - this.velocityX) * blend;
       this.velocityY += (0 - this.velocityY) * blend;
-      this.x += this.velocityX * dt;
-      this.y += this.velocityY * dt;
-      resolveWallCollision(this, "x");
-      resolveWallCollision(this, "y");
+      moveCircleEntity(
+        this,
+        this.velocityX * dt,
+        this.velocityY * dt,
+      );
       this.constrainToScreen();
       this.animationState = this.crouching ? "crouch" : "idle";
       this.animationTime += dt * (this.crouching ? 2 : 3);
@@ -920,30 +986,17 @@ class Enemy {
     if (length < 2) return true;
     this.angle = Math.atan2(dy, dx);
     const step = Math.min(speed * dt, length);
-    this.x += (dx / length) * step;
-    resolveWallCollision(this, "x");
-    this.y += (dy / length) * step;
-    resolveWallCollision(this, "y");
+    moveCircleEntity(
+      this,
+      (dx / length) * step,
+      (dy / length) * step,
+    );
     return Math.hypot(targetX - this.x, targetY - this.y) < 2;
   }
 }
 
 function resolveWallCollision(entity, axis) {
-  for (const wall of LEVEL.walls) {
-    if (circleRectOverlap(entity, wall)) {
-      if (axis === "x") {
-        if (entity.x < wall.x + wall.w / 2) {
-          entity.x = wall.x - entity.radius;
-        } else {
-          entity.x = wall.x + wall.w + entity.radius;
-        }
-      } else if (entity.y < wall.y + wall.h / 2) {
-        entity.y = wall.y - entity.radius;
-      } else {
-        entity.y = wall.y + wall.h + entity.radius;
-      }
-    }
-  }
+  resolveCircleAgainstWalls(entity, axis);
 }
 
 function canSee(enemy, player) {
@@ -1311,6 +1364,9 @@ class Game {
     this.player.update(dt, this.input);
     for (const enemy of this.enemies) {
       enemy.update(dt, this.player);
+      if (resolveCharacterCollision(this.player, enemy)) {
+        this.caught();
+      }
     }
     this.updateObjects();
     this.messageTimer = Math.max(0, this.messageTimer - dt);
