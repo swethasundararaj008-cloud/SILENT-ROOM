@@ -54,6 +54,19 @@ const LEVEL_NUMBERS = {
   "haunted-chamber": 4,
   "final-silence": 5,
 };
+const LEVEL_IDS = Object.freeze([
+  "quiet-room",
+  "shifting-shadows",
+  "forgotten-hallway",
+  "haunted-chamber",
+  "final-silence",
+]);
+const NEXT_LEVEL = Object.freeze({
+  "quiet-room": "shifting-shadows",
+  "shifting-shadows": "forgotten-hallway",
+  "forgotten-hallway": "haunted-chamber",
+  "haunted-chamber": "final-silence",
+});
 
 class Input {
   constructor() {
@@ -1485,77 +1498,67 @@ class Game {
   loadProgress() {
     try {
       const saved = JSON.parse(localStorage.getItem("silent-room-progress"));
+      const unlockedLevels = Array.isArray(saved?.unlockedLevels)
+        ? saved.unlockedLevels.filter((level) => LEVEL_IDS.includes(level))
+        : [];
+      if (saved?.level2Unlocked) unlockedLevels.push("shifting-shadows");
+      if (saved?.level3Unlocked) unlockedLevels.push("forgotten-hallway");
+      if (saved?.level4Unlocked) unlockedLevels.push("haunted-chamber");
+      if (saved?.level5Unlocked) unlockedLevels.push("final-silence");
+
       return {
-        level2Unlocked: saved?.level2Unlocked === true,
-        level3Unlocked: saved?.level3Unlocked === true,
-        level4Unlocked: saved?.level4Unlocked === true,
-        level5Unlocked: saved?.level5Unlocked === true,
+        unlockedLevels: [...new Set(["quiet-room", ...unlockedLevels])],
+        highestScores:
+          saved?.highestScores && typeof saved.highestScores === "object"
+            ? Object.fromEntries(
+                Object.entries(saved.highestScores)
+                  .filter(
+                    ([level, score]) =>
+                      LEVEL_IDS.includes(level) &&
+                      Number.isFinite(score) &&
+                      score >= 0,
+                  )
+                  .map(([level, score]) => [level, Math.floor(score)]),
+              )
+            : {},
       };
-    } catch {
+    } catch (error) {
+      console.error("Could not load level progress.", error);
       return {
-        level2Unlocked: false,
-        level3Unlocked: false,
-        level4Unlocked: false,
-        level5Unlocked: false,
+        unlockedLevels: ["quiet-room"],
+        highestScores: {},
       };
     }
   }
 
-  unlockLevel2() {
-    if (this.progress.level2Unlocked) return;
-    this.progress.level2Unlocked = true;
-    this.updateLevelCards();
+  saveProgress() {
     try {
       localStorage.setItem(
         "silent-room-progress",
         JSON.stringify(this.progress),
       );
-    } catch {
-      return;
+    } catch (error) {
+      console.error("Could not save level progress.", error);
     }
   }
 
-  unlockLevel3() {
-    if (this.progress.level3Unlocked) return;
-    this.progress.level3Unlocked = true;
-    this.updateLevelCards();
-    try {
-      localStorage.setItem(
-        "silent-room-progress",
-        JSON.stringify(this.progress),
-      );
-    } catch {
-      return;
-    }
-
+  isLevelUnlocked(level) {
+    return this.progress.unlockedLevels.includes(level);
   }
 
-  unlockLevel4() {
-    if (this.progress.level4Unlocked) return;
-    this.progress.level4Unlocked = true;
-    this.updateLevelCards();
-    try {
-      localStorage.setItem(
-        "silent-room-progress",
-        JSON.stringify(this.progress),
-      );
-    } catch {
-      return;
+  recordLevelCompletion(level, score) {
+    const previousBest = this.progress.highestScores[level] || 0;
+    if (score > previousBest) {
+      this.progress.highestScores[level] = score;
     }
-  }
 
-  unlockLevel5() {
-    if (this.progress.level5Unlocked) return;
-    this.progress.level5Unlocked = true;
-    this.updateLevelCards();
-    try {
-      localStorage.setItem(
-        "silent-room-progress",
-        JSON.stringify(this.progress),
-      );
-    } catch {
-      return;
+    const nextLevel = NEXT_LEVEL[level];
+    if (nextLevel && !this.isLevelUnlocked(nextLevel)) {
+      this.progress.unlockedLevels.push(nextLevel);
     }
+
+    this.saveProgress();
+    this.updateLevelCards();
   }
 
   loadSettings() {
@@ -1569,7 +1572,8 @@ class Game {
             : 0.65,
         reducedEffects: saved?.reducedEffects === true,
       };
-    } catch {
+    } catch (error) {
+      console.error("Could not load audio settings.", error);
       return {
         volume: true,
         masterVolume: 0.65,
@@ -1633,33 +1637,31 @@ class Game {
   updateLevelCards() {
     document.querySelectorAll("[data-level]").forEach((card) => {
       const level = card.dataset.level;
-      const unlocked =
-        level === "quiet-room" ||
-        (level === "shifting-shadows" && this.progress.level2Unlocked) ||
-        (level === "forgotten-hallway" && this.progress.level3Unlocked) ||
-        (level === "haunted-chamber" && this.progress.level4Unlocked) ||
-        (level === "final-silence" && this.progress.level5Unlocked);
+      const unlocked = this.isLevelUnlocked(level);
+      const highScore = this.progress.highestScores[level];
       card.classList.toggle("is-locked", !unlocked);
       card.setAttribute("aria-disabled", String(!unlocked));
       const status = card.querySelector("small");
       if (status) {
         if (level === "quiet-room") {
-          status.textContent = "Tutorial · Reach the exit";
+          status.textContent = highScore
+            ? `Unlocked · Best ${String(highScore).padStart(6, "0")}`
+            : "Tutorial · Reach the exit";
         } else if (level === "shifting-shadows") {
-          status.textContent = this.progress.level2Unlocked
-            ? "Unlocked · Timed escape"
+          status.textContent = unlocked
+            ? `Unlocked · Best ${String(highScore || 0).padStart(6, "0")}`
             : "LOCKED · Complete THE QUIET ROOM";
         } else if (level === "forgotten-hallway") {
-          status.textContent = this.progress.level3Unlocked
-            ? "Unlocked · Two patrols"
+          status.textContent = unlocked
+            ? `Unlocked · Best ${String(highScore || 0).padStart(6, "0")}`
             : "LOCKED · Complete SHIFTING SHADOWS";
         } else if (level === "haunted-chamber") {
-          status.textContent = this.progress.level4Unlocked
-            ? "Unlocked · Advanced threat"
+          status.textContent = unlocked
+            ? `Unlocked · Best ${String(highScore || 0).padStart(6, "0")}`
             : "LOCKED · Complete THE FORGOTTEN HALLWAY";
         } else if (level === "final-silence") {
-          status.textContent = this.progress.level5Unlocked
-            ? "Unlocked · Final escape"
+          status.textContent = unlocked
+            ? `Unlocked · Best ${String(highScore || 0).padStart(6, "0")}`
             : "LOCKED · Complete THE HAUNTED CHAMBER";
         }
       }
@@ -2061,15 +2063,7 @@ class Game {
       completionBonus +
       timeBonus +
       quietBonus;
-    if (this.selectedLevel === "quiet-room") {
-      this.unlockLevel2();
-    } else if (this.selectedLevel === "shifting-shadows") {
-      this.unlockLevel3();
-    } else if (this.selectedLevel === "forgotten-hallway") {
-      this.unlockLevel4();
-    } else if (this.selectedLevel === "haunted-chamber") {
-      this.unlockLevel5();
-    }
+    this.recordLevelCompletion(this.selectedLevel, this.finalScore);
     this.audio.stopAmbience();
     this.audio.levelComplete();
   }
