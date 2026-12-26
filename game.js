@@ -683,7 +683,6 @@ const LEVEL_PRESETS = {
     objective: "NAVIGATE THE SWAMP AND REACH THE EXIT BEFORE TIME EXPIRES",
     start: { x: 72, y: 340 },
     route: [
-      { x: 72, y: 340 },
       { x: 250, y: 340 },
       { x: 250, y: 180 },
       { x: 520, y: 180 },
