@@ -81,41 +81,6 @@ class AudioController {
     oscillator.stop(this.context.currentTime + duration);
   }
 
-  const LEVEL_PRESETS = {
-    "room-0234": {
-      name: "ROOM 0234",
-      enemySpeed: 68,
-      route: [
-        { x: 680, y: 74 },
-        { x: 890, y: 74 },
-        { x: 890, y: 360 },
-        { x: 690, y: 360 },
-      ],
-    },
-    "long-hall": {
-      name: "THE LONG HALL",
-      enemySpeed: 88,
-      route: [
-        { x: 680, y: 74 },
-        { x: 890, y: 74 },
-        { x: 890, y: 360 },
-        { x: 690, y: 360 },
-        { x: 580, y: 360 },
-      ],
-    },
-    "dark-wing": {
-      name: "DARKENED WING",
-      enemySpeed: 74,
-      route: [
-        { x: 890, y: 74 },
-        { x: 680, y: 74 },
-        { x: 890, y: 360 },
-        { x: 690, y: 360 },
-        { x: 890, y: 200 },
-      ],
-    },
-  };
-
   alert() {
     this.tone(76, 0.35, 0.09, "sawtooth");
   }
@@ -127,30 +92,96 @@ class AudioController {
 }
 
 const LEVEL = {
-  walls: [
-    { x: 0, y: 0, w: WIDTH, h: 24 },
-    { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
-    { x: 0, y: 0, w: 24, h: HEIGHT },
-    { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
-    { x: 150, y: 24, w: 24, h: 155 },
-    { x: 150, y: 255, w: 24, h: 170 },
-    { x: 295, y: 120, w: 230, h: 24 },
-    { x: 295, y: 120, w: 24, h: 140 },
-    { x: 295, y: 350, w: 24, h: 166 },
-    { x: 520, y: 120, w: 24, h: 130 },
-    { x: 520, y: 335, w: 24, h: 181 },
-    { x: 625, y: 24, w: 24, h: 170 },
-    { x: 625, y: 280, w: 24, h: 236 },
-    { x: 745, y: 120, w: 191, h: 24 },
-    { x: 745, y: 120, w: 24, h: 180 },
-    { x: 745, y: 390, w: 24, h: 126 },
-  ],
-  objects: [
-    { x: 82, y: 88, type: "key", label: "KEY 01" },
-    { x: 422, y: 440, type: "key", label: "KEY 02" },
-    { x: 840, y: 290, type: "key", label: "KEY 03" },
-  ],
-  exit: { x: 864, y: 454, w: 52, h: 54 },
+  walls: [],
+  objects: [],
+  exit: { x: 0, y: 0, w: 0, h: 0 },
+  objective: "",
+};
+
+const STANDARD_WALLS = [
+  { x: 0, y: 0, w: WIDTH, h: 24 },
+  { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
+  { x: 0, y: 0, w: 24, h: HEIGHT },
+  { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
+  { x: 150, y: 24, w: 24, h: 155 },
+  { x: 150, y: 255, w: 24, h: 170 },
+  { x: 295, y: 120, w: 230, h: 24 },
+  { x: 295, y: 120, w: 24, h: 140 },
+  { x: 295, y: 350, w: 24, h: 166 },
+  { x: 520, y: 120, w: 24, h: 130 },
+  { x: 520, y: 335, w: 24, h: 181 },
+  { x: 625, y: 24, w: 24, h: 170 },
+  { x: 625, y: 280, w: 24, h: 236 },
+  { x: 745, y: 120, w: 191, h: 24 },
+  { x: 745, y: 120, w: 24, h: 180 },
+  { x: 745, y: 390, w: 24, h: 126 },
+];
+
+const STANDARD_OBJECTS = [
+  { x: 82, y: 88, type: "key", label: "KEY 01" },
+  { x: 422, y: 440, type: "key", label: "KEY 02" },
+  { x: 840, y: 290, type: "key", label: "KEY 03" },
+];
+
+const LEVEL_PRESETS = {
+  "quiet-room": {
+    name: "THE QUIET ROOM",
+    enemySpeed: 52,
+    simpleAI: true,
+    objective: "REACH THE EXIT WITHOUT BEING DETECTED",
+    start: { x: 76, y: 270 },
+    route: [
+      { x: 690, y: 76 },
+      { x: 870, y: 76 },
+      { x: 870, y: 300 },
+      { x: 690, y: 300 },
+    ],
+    walls: [
+      { x: 0, y: 0, w: WIDTH, h: 24 },
+      { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
+      { x: 0, y: 0, w: 24, h: HEIGHT },
+      { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
+      { x: 250, y: 115, w: 155, h: 72, kind: "furniture" },
+      { x: 545, y: 96, w: 92, h: 125, kind: "furniture" },
+      { x: 430, y: 345, w: 150, h: 68, kind: "furniture" },
+      { x: 230, y: 350, w: 72, h: 72, kind: "furniture" },
+      { x: 620, y: 332, w: 62, h: 62, kind: "obstacle" },
+    ],
+    objects: [],
+    exit: { x: 858, y: 442, w: 64, h: 74 },
+  },
+  "long-hall": {
+    name: "THE LONG HALL",
+    enemySpeed: 88,
+    objective: "COLLECT ALL THREE KEYS AND ESCAPE",
+    start: { x: 76, y: 290 },
+    route: [
+      { x: 680, y: 74 },
+      { x: 890, y: 74 },
+      { x: 890, y: 360 },
+      { x: 690, y: 360 },
+      { x: 580, y: 360 },
+    ],
+    walls: STANDARD_WALLS,
+    objects: STANDARD_OBJECTS,
+    exit: { x: 864, y: 454, w: 52, h: 54 },
+  },
+  "dark-wing": {
+    name: "DARKENED WING",
+    enemySpeed: 74,
+    objective: "COLLECT ALL THREE KEYS AND ESCAPE",
+    start: { x: 76, y: 290 },
+    route: [
+      { x: 890, y: 74 },
+      { x: 680, y: 74 },
+      { x: 890, y: 360 },
+      { x: 690, y: 360 },
+      { x: 890, y: 200 },
+    ],
+    walls: STANDARD_WALLS,
+    objects: STANDARD_OBJECTS,
+    exit: { x: 864, y: 454, w: 52, h: 54 },
+  },
 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -342,7 +373,7 @@ function findPath(start, target, radius) {
 }
 
 class Enemy {
-  constructor(points, speed = 68) {
+  constructor(points, speed = 68, simpleAI = false) {
     this.points = points;
     this.pointIndex = 0;
     this.x = points[0].x;
@@ -351,6 +382,7 @@ class Enemy {
     this.angle = 0;
     this.state = "idle";
     this.speed = speed;
+    this.simpleAI = simpleAI;
     this.idleTimer = 1.2;
     this.investigateTimer = 0;
     this.searchTimer = 0;
@@ -376,12 +408,41 @@ class Enemy {
       return;
     }
 
+    if (this.simpleAI) {
+      this.updateSimpleAI(dt, player);
+      return;
+    }
+
     if (this.heard) {
       const awarenessGain = 0.75 + player.noise * 1.8;
       this.awareness = Math.min(1, this.awareness + dt * awarenessGain);
       this.beginInvestigate(player);
     } else {
       this.awareness = Math.max(0, this.awareness - dt * 0.25);
+    }
+
+    updateSimpleAI(dt, player) {
+      if (this.heard) {
+        this.awareness = Math.min(1, this.awareness + dt * 1.5);
+        this.beginInvestigate(player);
+      } else {
+        this.awareness = Math.max(0, this.awareness - dt * 0.4);
+      }
+
+      if (this.state === "idle") {
+        this.idleTimer -= dt;
+        if (this.idleTimer <= 0) this.state = "patrol";
+      } else if (this.state === "investigate") {
+        this.investigateTimer -= dt;
+        const reached = this.moveAlongPath(dt, this.speed * 1.1);
+        if (reached || this.investigateTimer <= 0) {
+          this.state = "patrol";
+          this.awareness = 0;
+          this.setDestination(this.points[this.pointIndex]);
+        }
+      } else if (this.state === "patrol") {
+        this.updatePatrol(dt);
+      }
     }
 
     if (this.state === "idle") {
@@ -548,7 +609,8 @@ class Game {
     this.input = new Input();
     this.audio = new AudioController();
     this.state = "title";
-    this.selectedLevel = "room-0234";
+    this.selectedLevel = "quiet-room";
+    this.progress = this.loadProgress();
     this.settings = this.loadSettings();
     this.audio.enabled = this.settings.volume;
     this.menuOverlay = document.getElementById("menuOverlay");
@@ -560,14 +622,48 @@ class Game {
   }
 
   reset() {
-    this.player = new Player(76, 290);
     const preset = LEVEL_PRESETS[this.selectedLevel];
-    this.enemy = new Enemy(preset.route, preset.enemySpeed);
+    LEVEL.walls = preset.walls.map((wall) => ({ ...wall }));
+    LEVEL.objects = preset.objects.map((object) => ({ ...object }));
+    LEVEL.exit = { ...preset.exit };
+    LEVEL.objective = preset.objective;
+    this.player = new Player(preset.start.x, preset.start.y);
+    this.enemy = new Enemy(
+      preset.route,
+      preset.enemySpeed,
+      preset.simpleAI === true,
+    );
     this.objects = LEVEL.objects.map((object) => ({ ...object, collected: false }));
     this.collected = 0;
     this.message = "";
     this.messageTimer = 0;
     this.flash = 0;
+  }
+
+  loadProgress() {
+    try {
+      return {
+        level2Unlocked:
+          JSON.parse(localStorage.getItem("silent-room-progress"))
+            ?.level2Unlocked === true,
+      };
+    } catch {
+      return { level2Unlocked: false };
+    }
+  }
+
+  unlockLevel2() {
+    if (this.progress.level2Unlocked) return;
+    this.progress.level2Unlocked = true;
+    this.updateLevelCards();
+    try {
+      localStorage.setItem(
+        "silent-room-progress",
+        JSON.stringify(this.progress),
+      );
+    } catch {
+      return;
+    }
   }
 
   loadSettings() {
@@ -603,6 +699,7 @@ class Game {
 
     document.querySelectorAll("[data-level]").forEach((button) => {
       button.addEventListener("click", () => {
+        if (button.classList.contains("is-locked")) return;
         this.selectedLevel = button.dataset.level;
         document.querySelectorAll("[data-level]").forEach((card) => {
           card.classList.toggle("is-selected", card === button);
@@ -623,6 +720,30 @@ class Game {
     });
 
     this.updateSettingsUI();
+    this.updateLevelCards();
+  }
+
+  updateLevelCards() {
+    document.querySelectorAll("[data-level]").forEach((card) => {
+      const level = card.dataset.level;
+      const unlocked =
+        level === "quiet-room" ||
+        (level === "long-hall" && this.progress.level2Unlocked);
+      card.classList.toggle("is-locked", !unlocked);
+      card.setAttribute("aria-disabled", String(!unlocked));
+      const status = card.querySelector("small");
+      if (status) {
+        if (level === "quiet-room") {
+          status.textContent = "Tutorial · Reach the exit";
+        } else if (level === "long-hall") {
+          status.textContent = this.progress.level2Unlocked
+            ? "Unlocked · 3 keys"
+            : "LOCKED · Complete THE QUIET ROOM";
+        } else {
+          status.textContent = "LOCKED · Complete Level 2";
+        }
+      }
+    });
   }
 
   handleMenuAction(action) {
@@ -756,9 +877,17 @@ class Game {
       this.player.y > exit.y &&
       this.player.y < exit.y + exit.h
     ) {
-      this.state = "won";
-      this.audio.tone(220, 0.6, 0.06, "triangle");
+      this.completeLevel();
     }
+  }
+
+  completeLevel() {
+    if (this.state !== "playing") return;
+    this.state = "won";
+    if (this.selectedLevel === "quiet-room") {
+      this.unlockLevel2();
+    }
+    this.audio.tone(220, 0.6, 0.06, "triangle");
   }
 
   interact() {
@@ -796,7 +925,13 @@ class Game {
 
     if (this.state === "paused") this.renderOverlay("PAUSED", "ESC TO RESUME");
     if (this.state === "lost") this.renderOverlay("YOU WERE FOUND", "ENTER / R TO RESTART");
-    if (this.state === "won") this.renderOverlay("ROOM 0234 CLEARED", "ENTER / R TO PLAY AGAIN");
+    if (this.state === "won") {
+      const subtitle =
+        this.selectedLevel === "quiet-room"
+          ? "LEVEL 2 UNLOCKED • ENTER / R TO PLAY AGAIN"
+          : "ENTER / R TO PLAY AGAIN";
+      this.renderOverlay(`${LEVEL_PRESETS[this.selectedLevel].name} CLEARED`, subtitle);
+    }
 
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(150, 0, 0, ${this.flash * 0.45})`;
@@ -906,8 +1041,23 @@ class Game {
     ctx.strokeStyle = "#3c3c3c";
     ctx.lineWidth = 2;
     for (const wall of LEVEL.walls) {
+      if (wall.kind === "furniture") {
+        ctx.fillStyle = "#38322d";
+        ctx.strokeStyle = "#594d42";
+      } else if (wall.kind === "obstacle") {
+        ctx.fillStyle = "#2f3030";
+        ctx.strokeStyle = "#4c4c4c";
+      } else {
+        ctx.fillStyle = "#282828";
+        ctx.strokeStyle = "#3c3c3c";
+      }
       ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
       ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+      if (wall.kind === "furniture") {
+        ctx.fillStyle = "rgba(110, 96, 82, 0.28)";
+        ctx.fillRect(wall.x + 8, wall.y + 8, wall.w - 16, 4);
+        ctx.fillRect(wall.x + 8, wall.y + wall.h - 12, wall.w - 16, 3);
+      }
     }
 
     this.renderExit();
@@ -1058,11 +1208,15 @@ class Game {
 
   renderHUD() {
     ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
-    ctx.fillRect(24, 24, 300, 50);
+    ctx.fillRect(24, 24, 430, 50);
     ctx.fillStyle = "#aaa";
     ctx.font = "13px Courier New";
     ctx.textAlign = "left";
-    ctx.fillText(`KEYS: ${this.collected} / ${this.objects.length}`, 42, 55);
+    if (LEVEL.objects.length === 0) {
+      ctx.fillText("OBJECTIVE: REACH THE EXIT", 42, 55);
+    } else {
+      ctx.fillText(`KEYS: ${this.collected} / ${this.objects.length}`, 42, 55);
+    }
     const stateLabels = {
       idle: "IDLE",
       patrol: "PATROL",
@@ -1076,7 +1230,7 @@ class Game {
       : "#777";
     ctx.fillText(
       `PRESENCE: ${stateLabels[this.enemy.state] || "UNKNOWN"}`,
-      130,
+      LEVEL.objects.length === 0 ? 270 : 130,
       55,
     );
 

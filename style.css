@@ -256,6 +256,12 @@ body {
   outline: none;
 }
 
+.level-card.is-locked {
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: grayscale(1);
+}
+
 .level-number {
   grid-row: 1 / span 2;
   align-self: center;
