@@ -128,6 +128,7 @@ const LEVEL_PRESETS = {
     name: "THE QUIET ROOM",
     enemySpeed: 52,
     simpleAI: true,
+    timeLimit: 120,
     objective: "REACH THE EXIT WITHOUT BEING DETECTED",
     start: { x: 76, y: 270 },
     route: [
@@ -197,6 +198,7 @@ const LEVEL_PRESETS = {
     name: "THE FORGOTTEN HALLWAY",
     enemySpeed: 84,
     hearingMultiplier: 1.7,
+    timeLimit: 90,
     objective: "FIND A SAFE ROUTE TO THE EXIT",
     start: { x: 72, y: 474 },
     route: [
@@ -255,6 +257,7 @@ const LEVEL_PRESETS = {
     name: "THE HAUNTED CHAMBER",
     enemySpeed: 92,
     hearingMultiplier: 1.9,
+    timeLimit: 80,
     objective: "USE SILENCE AND SAFE ZONES TO REACH THE EXIT",
     start: { x: 72, y: 480 },
     route: [
@@ -396,6 +399,97 @@ const LEVEL_PRESETS = {
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
 };
+
+const cloneLevelValue = (value) =>
+  JSON.parse(JSON.stringify(value));
+
+class LevelManager {
+  constructor(presets) {
+    this.presets = presets;
+    this.activeLevelId = null;
+    this.activeConfig = null;
+  }
+
+  has(levelId) {
+    return Object.prototype.hasOwnProperty.call(this.presets, levelId);
+  }
+
+  get(levelId = this.activeLevelId) {
+    if (!this.has(levelId)) return null;
+    return this.presets[levelId];
+  }
+
+  load(levelId) {
+    if (!this.has(levelId)) {
+      throw new Error(`Unknown level: ${levelId}`);
+    }
+
+    this.unload();
+    const config = cloneLevelValue(this.presets[levelId]);
+    config.id = levelId;
+    config.difficulty = {
+      enemySpeed: config.enemySpeed,
+      hearingMultiplier: config.hearingMultiplier || 1,
+      timeLimit: config.timeLimit || null,
+      simpleAI: config.simpleAI === true,
+    };
+
+    this.activeLevelId = levelId;
+    this.activeConfig = config;
+    Object.assign(LEVEL, {
+      walls: config.walls,
+      objects: config.objects,
+      exit: config.exit,
+      objective: config.objective,
+      surfaces: config.surfaces || [],
+      hidingAreas: config.hidingAreas || [],
+      darkCorners: config.darkCorners || [],
+      safeZones: config.safeZones || [],
+      lightSources: config.lightSources || [],
+      distractions: config.distractions || [],
+      shiftWalls: config.shiftWalls || [],
+      movingObstacles: (config.movingObstacles || []).map((obstacle) => ({
+        ...obstacle,
+        baseX: obstacle.x,
+        baseY: obstacle.y,
+      })),
+      shiftPhase: 0,
+      shiftTimer: 12,
+      environmentTime: 0,
+      distractionSource: null,
+      distractionTimer: 0,
+      safeZoneTimer: 0,
+    });
+
+    return config;
+  }
+
+  unload() {
+    this.activeLevelId = null;
+    this.activeConfig = null;
+    Object.keys(LEVEL).forEach((key) => delete LEVEL[key]);
+    Object.assign(LEVEL, {
+      walls: [],
+      objects: [],
+      exit: { x: 0, y: 0, w: 0, h: 0 },
+      objective: "",
+      surfaces: [],
+      hidingAreas: [],
+      darkCorners: [],
+      safeZones: [],
+      lightSources: [],
+      distractions: [],
+      shiftWalls: [],
+      movingObstacles: [],
+      shiftPhase: 0,
+      shiftTimer: 12,
+      environmentTime: 0,
+      distractionSource: null,
+      distractionTimer: 0,
+      safeZoneTimer: 0,
+    });
+  }
+}
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -885,6 +979,7 @@ class Game {
     this.audio = new AudioController();
     this.state = "title";
     this.selectedLevel = "quiet-room";
+    this.levelManager = new LevelManager(LEVEL_PRESETS);
     this.progress = this.loadProgress();
     this.settings = this.loadSettings();
     this.audio.enabled = this.settings.volume;
@@ -897,27 +992,7 @@ class Game {
   }
 
   reset() {
-    const preset = LEVEL_PRESETS[this.selectedLevel];
-    LEVEL.walls = preset.walls.map((wall) => ({ ...wall }));
-    LEVEL.objects = preset.objects.map((object) => ({ ...object }));
-    LEVEL.exit = { ...preset.exit };
-    LEVEL.objective = preset.objective;
-    LEVEL.surfaces = (preset.surfaces || []).map((surface) => ({ ...surface }));
-    LEVEL.hidingAreas = (preset.hidingAreas || []).map((area) => ({ ...area }));
-    LEVEL.darkCorners = (preset.darkCorners || []).map((corner) => ({ ...corner }));
-    LEVEL.safeZones = (preset.safeZones || []).map((zone) => ({ ...zone }));
-    LEVEL.lightSources = (preset.lightSources || []).map((source) => ({ ...source }));
-    LEVEL.distractions = (preset.distractions || []).map((item) => ({ ...item }));
-    LEVEL.distractionSource = null;
-    LEVEL.distractionTimer = 0;
-    LEVEL.safeZoneTimer = 0;
-    LEVEL.shiftWalls = (preset.shiftWalls || []).map((wall) => ({ ...wall }));
-    LEVEL.movingObstacles = (preset.movingObstacles || []).map(
-      (obstacle) => ({ ...obstacle, baseX: obstacle.x, baseY: obstacle.y }),
-    );
-    LEVEL.shiftPhase = 0;
-    LEVEL.shiftTimer = 12;
-    LEVEL.environmentTime = 0;
+    const preset = this.levelManager.load(this.selectedLevel);
     this.player = new Player(preset.start.x, preset.start.y);
     this.enemies = [
       new Enemy(
@@ -1279,7 +1354,7 @@ class Game {
       }
 
       const activeKind = LEVEL.shiftPhase === 0 ? "shift-a" : "shift-b";
-      LEVEL.walls = LEVEL_PRESETS[this.selectedLevel].walls
+      LEVEL.walls = this.levelManager.activeConfig.walls
         .map((wall) => ({ ...wall }))
         .concat(
           LEVEL.shiftWalls.filter((wall) => wall.kind === activeKind),
@@ -1336,7 +1411,7 @@ class Game {
         obstacle.baseY + (obstacle.axis === "y" ? offset : 0);
     }
 
-    LEVEL.walls = LEVEL_PRESETS[this.selectedLevel].walls
+    LEVEL.walls = this.levelManager.activeConfig.walls
       .map((wall) => ({ ...wall }))
       .concat(LEVEL.movingObstacles);
   }
@@ -1426,7 +1501,10 @@ class Game {
         this.selectedLevel === "quiet-room"
           ? "LEVEL 2 UNLOCKED • ENTER / R TO PLAY AGAIN"
           : "ENTER / R TO PLAY AGAIN";
-      this.renderOverlay(`${LEVEL_PRESETS[this.selectedLevel].name} CLEARED`, subtitle);
+      this.renderOverlay(
+        `${this.levelManager.activeConfig.name} CLEARED`,
+        subtitle,
+      );
     }
 
     if (this.flash > 0) {
