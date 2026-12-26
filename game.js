@@ -392,6 +392,74 @@ const STANDARD_OBJECTS = [
   { x: 840, y: 290, type: "key", label: "KEY 03" },
 ];
 
+const ATMOSPHERES = {
+  "quiet-room": {
+    darkness: 0.66,
+    tint: [92, 106, 112],
+    tintAlpha: 0.05,
+    fogAlpha: 0.07,
+    fogColor: [116, 126, 128],
+    fogSpeed: 4,
+    fogCount: 8,
+    flashlightRadius: 170,
+    coneAngle: 1.08,
+    flicker: 0.12,
+    shadowAlpha: 0.16,
+  },
+  "shifting-shadows": {
+    darkness: 0.72,
+    tint: [76, 65, 112],
+    tintAlpha: 0.07,
+    fogAlpha: 0.12,
+    fogColor: [102, 91, 142],
+    fogSpeed: 5,
+    fogCount: 11,
+    flashlightRadius: 158,
+    coneAngle: 1.16,
+    flicker: 0.23,
+    shadowAlpha: 0.22,
+  },
+  "forgotten-hallway": {
+    darkness: 0.78,
+    tint: [68, 91, 79],
+    tintAlpha: 0.07,
+    fogAlpha: 0.16,
+    fogColor: [108, 124, 113],
+    fogSpeed: 3,
+    fogCount: 13,
+    flashlightRadius: 145,
+    coneAngle: 1.04,
+    flicker: 0.32,
+    shadowAlpha: 0.27,
+  },
+  "haunted-chamber": {
+    darkness: 0.83,
+    tint: [99, 70, 69],
+    tintAlpha: 0.08,
+    fogAlpha: 0.19,
+    fogColor: [128, 112, 105],
+    fogSpeed: 4,
+    fogCount: 15,
+    flashlightRadius: 135,
+    coneAngle: 1.1,
+    flicker: 0.48,
+    shadowAlpha: 0.32,
+  },
+  "final-silence": {
+    darkness: 0.89,
+    tint: [50, 48, 65],
+    tintAlpha: 0.09,
+    fogAlpha: 0.23,
+    fogColor: [104, 101, 122],
+    fogSpeed: 2,
+    fogCount: 18,
+    flashlightRadius: 120,
+    coneAngle: 0.94,
+    flicker: 0.68,
+    shadowAlpha: 0.38,
+  },
+};
+
 const LEVEL_PRESETS = {
   "quiet-room": {
     name: "THE QUIET ROOM",
@@ -696,6 +764,7 @@ class LevelManager {
     this.unload();
     const config = cloneLevelValue(this.presets[levelId]);
     config.id = levelId;
+    config.atmosphere = ATMOSPHERES[levelId];
     config.difficulty = {
       enemySpeed: config.enemySpeed,
       hearingMultiplier: config.hearingMultiplier || 1,
@@ -728,6 +797,7 @@ class LevelManager {
       distractionSource: null,
       distractionTimer: 0,
       safeZoneTimer: 0,
+      atmosphere: config.atmosphere,
     });
 
     return config;
@@ -756,6 +826,7 @@ class LevelManager {
       distractionSource: null,
       distractionTimer: 0,
       safeZoneTimer: 0,
+      atmosphere: null,
     });
   }
 }
@@ -1306,6 +1377,11 @@ class Game {
     this.settings = this.loadSettings();
     this.audio.setEnabled(this.settings.volume);
     this.audio.setVolume(this.settings.masterVolume);
+    this.atmosphereCanvas = document.createElement("canvas");
+    this.atmosphereCanvas.width = WIDTH;
+    this.atmosphereCanvas.height = HEIGHT;
+    this.atmosphereContext = this.atmosphereCanvas.getContext("2d");
+    this.atmosphereBlend = 0;
     this.menuOverlay = document.getElementById("menuOverlay");
     this.menuPanels = [...document.querySelectorAll("[data-panel]")];
     this.setupMenu();
@@ -1344,6 +1420,7 @@ class Game {
     this.timeRemaining = preset.timeLimit || null;
     this.timeLimit = preset.timeLimit || null;
     this.environmentPhase = 0;
+    this.atmosphereBlend = 0;
   }
 
   loadProgress() {
@@ -1627,6 +1704,8 @@ class Game {
   }
 
   update(dt) {
+    this.atmosphereBlend = Math.min(1, this.atmosphereBlend + dt * 1.35);
+
     if (this.input.wasPressed("Enter", " ")) {
       if (
         this.state === "won" ||
@@ -1956,6 +2035,7 @@ class Game {
     ctx.fillStyle = "#0d0d0d";
     ctx.fillRect(24, 24, WIDTH - 48, HEIGHT - 48);
 
+    this.renderWallShadows();
     this.renderSurfaces();
 
     ctx.strokeStyle = "#151515";
@@ -2013,6 +2093,26 @@ class Game {
       this.renderEnemy(enemy);
     }
     this.renderPlayer();
+    this.renderAtmosphere();
+  }
+
+  renderWallShadows() {
+    const profile = LEVEL.atmosphere;
+    if (!profile) return;
+
+    ctx.save();
+    ctx.shadowColor = `rgba(0, 0, 0, ${profile.shadowAlpha})`;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = `rgba(0, 0, 0, ${profile.shadowAlpha})`;
+    for (const wall of LEVEL.walls) {
+      const dx = wall.x + wall.w / 2 - this.player.x;
+      const dy = wall.y + wall.h / 2 - this.player.y;
+      const distanceFromPlayer = Math.max(1, Math.hypot(dx, dy));
+      ctx.shadowOffsetX = (dx / distanceFromPlayer) * 12;
+      ctx.shadowOffsetY = (dy / distanceFromPlayer) * 12;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+    }
+    ctx.restore();
   }
 
   renderSurfaces() {
@@ -2144,6 +2244,7 @@ class Game {
     ) {
       return;
     }
+
     const time = LEVEL.environmentTime;
     for (const light of LEVEL.lightSources) {
       const pulse = 0.82 + Math.sin(time * 1.7 + light.phase) * 0.18;
@@ -2167,7 +2268,132 @@ class Game {
         radius * 2,
       );
     }
+  }
 
+  renderAtmosphere() {
+    const profile = LEVEL.atmosphere;
+    if (!profile) return;
+
+    const atmosphereCtx = this.atmosphereContext;
+    const time = performance.now() / 1000;
+    const reducedEffects = this.settings.reducedEffects;
+    const flicker =
+      profile.flicker *
+      (reducedEffects
+        ? 0.18
+        : 0.5 +
+          Math.sin(time * 12.7) * 0.28 +
+          Math.sin(time * 29.3) * 0.22);
+    const blend = this.atmosphereBlend;
+    const darkness = profile.darkness * (1 + flicker * 0.18) * blend;
+
+    atmosphereCtx.clearRect(0, 0, WIDTH, HEIGHT);
+    atmosphereCtx.globalCompositeOperation = "source-over";
+    atmosphereCtx.globalAlpha = 1;
+    atmosphereCtx.fillStyle = `rgba(0, 0, 0, ${darkness})`;
+    atmosphereCtx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    atmosphereCtx.fillStyle =
+      `rgba(${profile.tint.join(",")}, ${profile.tintAlpha * blend})`;
+    atmosphereCtx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    this.renderFog(atmosphereCtx, profile, time, blend);
+
+    atmosphereCtx.globalCompositeOperation = "destination-out";
+    this.cutOutFlashlight(atmosphereCtx, profile, flicker, blend);
+    this.cutOutCircle(atmosphereCtx, this.player.x, this.player.y, 38);
+    for (const enemy of this.enemies) {
+      this.cutOutCircle(atmosphereCtx, enemy.x, enemy.y, 46);
+    }
+    this.cutOutCircle(
+      atmosphereCtx,
+      LEVEL.exit.x + LEVEL.exit.w / 2,
+      LEVEL.exit.y + LEVEL.exit.h / 2,
+      54,
+    );
+    for (const object of this.objects) {
+      if (!object.collected) {
+        this.cutOutCircle(atmosphereCtx, object.x, object.y, 28);
+      }
+    }
+
+    atmosphereCtx.globalCompositeOperation = "source-over";
+    atmosphereCtx.globalAlpha = 1;
+    ctx.drawImage(this.atmosphereCanvas, 0, 0);
+  }
+
+  renderFog(atmosphereCtx, profile, time, blend) {
+    const fogAlpha = profile.fogAlpha * blend;
+    atmosphereCtx.fillStyle = `rgb(${profile.fogColor.join(",")})`;
+    for (let i = 0; i < profile.fogCount; i += 1) {
+      const x =
+        (i * 197 +
+          time * profile.fogSpeed * (1 + (i % 3) * 0.28)) %
+          (WIDTH + 180) -
+        90;
+      const y =
+        50 +
+        ((i * 83 + Math.sin(time * 0.32 + i) * 34) % (HEIGHT - 100));
+      const radius = 34 + (i % 5) * 13;
+      atmosphereCtx.globalAlpha =
+        fogAlpha * (0.42 + (i % 4) * 0.14);
+      atmosphereCtx.beginPath();
+      atmosphereCtx.ellipse(
+        x,
+        y,
+        radius * 1.8,
+        radius * 0.55,
+        Math.sin(i * 2.1) * 0.3,
+        0,
+        TAU,
+      );
+      atmosphereCtx.fill();
+    }
+    atmosphereCtx.globalAlpha = 1;
+  }
+
+  cutOutFlashlight(atmosphereCtx, profile, flicker, blend) {
+    const player = this.player;
+    const radius =
+      profile.flashlightRadius * (1 - flicker * 0.34) * blend;
+    const coneAngle = profile.coneAngle;
+    atmosphereCtx.save();
+    atmosphereCtx.translate(player.x, player.y);
+    atmosphereCtx.rotate(player.angle);
+    const gradient = atmosphereCtx.createRadialGradient(
+      0,
+      0,
+      10,
+      0,
+      0,
+      radius,
+    );
+    gradient.addColorStop(0, "rgba(0, 0, 0, 0.96)");
+    gradient.addColorStop(0.58, "rgba(0, 0, 0, 0.72)");
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+    atmosphereCtx.fillStyle = gradient;
+    atmosphereCtx.beginPath();
+    atmosphereCtx.moveTo(0, 0);
+    atmosphereCtx.arc(0, 0, radius, -coneAngle / 2, coneAngle / 2);
+    atmosphereCtx.closePath();
+    atmosphereCtx.fill();
+    atmosphereCtx.restore();
+  }
+
+  cutOutCircle(atmosphereCtx, x, y, radius) {
+    const gradient = atmosphereCtx.createRadialGradient(
+      x,
+      y,
+      2,
+      x,
+      y,
+      radius,
+    );
+    gradient.addColorStop(0, "rgba(0, 0, 0, 0.92)");
+    gradient.addColorStop(0.62, "rgba(0, 0, 0, 0.72)");
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+    atmosphereCtx.fillStyle = gradient;
+    atmosphereCtx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
 
   renderFinalVictory() {
