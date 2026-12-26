@@ -361,6 +361,16 @@ body {
   letter-spacing: 0.08em;
 }
 
+.volume-control {
+  cursor: default;
+}
+
+.volume-control input[type="range"] {
+  width: 108px;
+  accent-color: #8f3030;
+  cursor: pointer;
+}
+
 .settings-status {
   min-height: 19px;
   margin: 8px 0;

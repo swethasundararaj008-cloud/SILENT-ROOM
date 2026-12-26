@@ -52,6 +52,15 @@ class Input {
 class AudioController {
   constructor() {
     this.context = null;
+    this.masterGain = null;
+    this.enabled = false;
+    this.volume = 0.65;
+    this.activeCategories = new Set();
+    this.activeNodes = new Set();
+    this.scheduledTimers = new Set();
+    this.ambienceNodes = [];
+    this.noiseBuffer = null;
+    this.footstepTimer = 0;
   }
 
   unlock() {
@@ -59,12 +68,91 @@ class AudioController {
     if (!this.context) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (AudioContext) this.context = new AudioContext();
+      if (this.context) {
+        this.masterGain = this.context.createGain();
+        this.masterGain.gain.value = this.volume;
+        this.masterGain.connect(this.context.destination);
+        this.noiseBuffer = this.createNoiseBuffer();
+      }
     }
     if (this.context?.state === "suspended") this.context.resume();
   }
 
+  createNoiseBuffer() {
+    const length = this.context.sampleRate * 0.35;
+    const buffer = this.context.createBuffer(1, length, this.context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  setEnabled(enabled) {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.stopAmbience(true);
+      this.stopAll();
+    } else {
+      this.unlock();
+    }
+  }
+
+  setVolume(value) {
+    this.volume = Math.max(0, Math.min(1, value));
+    if (this.context && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(
+        this.volume,
+        this.context.currentTime,
+        0.03,
+      );
+    }
+  }
+
+  schedule(callback, delay) {
+    const timer = window.setTimeout(() => {
+      this.scheduledTimers.delete(timer);
+      callback();
+    }, delay);
+    this.scheduledTimers.add(timer);
+  }
+
+  playCategory(category, duration, callback) {
+    if (!this.enabled || this.activeCategories.has(category)) return false;
+    this.activeCategories.add(category);
+    callback();
+    this.schedule(() => {
+      this.activeCategories.delete(category);
+    }, duration);
+    return true;
+  }
+
+  stopAll() {
+    for (const timer of this.scheduledTimers) {
+      window.clearTimeout(timer);
+    }
+    this.scheduledTimers.clear();
+    this.activeCategories.clear();
+    for (const node of this.ambienceNodes) {
+      try {
+        node.stop();
+      } catch {
+        // The node may already have stopped.
+      }
+    }
+    this.ambienceNodes = [];
+    for (const node of this.activeNodes) {
+      try {
+        node.stop();
+      } catch {
+        // The node may already have ended.
+      }
+    }
+    this.activeNodes.clear();
+  }
+
   tone(frequency, duration, volume = 0.05, type = "sine") {
-    if (!this.enabled || !this.context) return;
+    if (!this.enabled || !this.context || !this.masterGain) return;
 
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
@@ -76,18 +164,199 @@ class AudioController {
       this.context.currentTime + duration,
     );
     oscillator.connect(gain);
-    gain.connect(this.context.destination);
+    gain.connect(this.masterGain);
+    this.activeNodes.add(oscillator);
+    oscillator.onended = () => {
+      this.activeNodes.delete(oscillator);
+    };
     oscillator.start();
     oscillator.stop(this.context.currentTime + duration);
   }
 
+  noiseBurst(duration, volume, filterFrequency) {
+    if (!this.enabled || !this.context || !this.masterGain) return;
+
+    const source = this.context.createBufferSource();
+    const filter = this.context.createBiquadFilter();
+    const gain = this.context.createGain();
+    source.buffer = this.noiseBuffer;
+    filter.type = "lowpass";
+    filter.frequency.value = filterFrequency;
+    gain.gain.setValueAtTime(volume, this.context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      this.context.currentTime + duration,
+    );
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    this.activeNodes.add(source);
+    source.onended = () => {
+      this.activeNodes.delete(source);
+    };
+    source.start();
+    source.stop(this.context.currentTime + duration);
+  }
+
+  startAmbience() {
+    if (!this.enabled || !this.context) return;
+    if (this.ambienceNodes.length > 0) return;
+
+    const lowGain = this.context.createGain();
+    lowGain.gain.setValueAtTime(0.0001, this.context.currentTime);
+    lowGain.gain.exponentialRampToValueAtTime(
+      0.026,
+      this.context.currentTime + 1.2,
+    );
+    lowGain.connect(this.masterGain);
+
+    const hum = this.context.createOscillator();
+    hum.type = "sine";
+    hum.frequency.value = 43;
+    hum.connect(lowGain);
+
+    const overtone = this.context.createOscillator();
+    overtone.type = "triangle";
+    overtone.frequency.value = 61;
+    overtone.detune.value = -7;
+    overtone.connect(lowGain);
+
+    hum.start();
+    overtone.start();
+    this.ambienceNodes = [hum, overtone, lowGain];
+  }
+
+  stopAmbience(immediate = false) {
+    if (!this.context || this.ambienceNodes.length === 0) return;
+    const [hum, overtone, gain] = this.ambienceNodes;
+    gain.gain.cancelScheduledValues(this.context.currentTime);
+    gain.gain.setValueAtTime(
+      Math.max(gain.gain.value, 0.0001),
+      this.context.currentTime,
+    );
+    gain.gain.exponentialRampToValueAtTime(
+      0.0001,
+      this.context.currentTime + 0.45,
+    );
+    const stopNodes = () => {
+      for (const node of [hum, overtone]) {
+        try {
+          node.stop();
+        } catch {
+          // The node may already have stopped.
+        }
+      }
+    };
+    if (immediate) {
+      stopNodes();
+    } else {
+      this.schedule(stopNodes, 480);
+    }
+    this.ambienceNodes = [];
+  }
+
+  button() {
+    this.playCategory("ui", 120, () => {
+      this.tone(260, 0.07, 0.025, "square");
+      this.schedule(() => this.tone(380, 0.05, 0.018, "square"), 55);
+    });
+  }
+
+  door() {
+    this.playCategory("door", 650, () => {
+      this.tone(92, 0.42, 0.07, "sawtooth");
+      this.tone(61, 0.55, 0.045, "sine");
+      this.schedule(() => this.tone(135, 0.16, 0.045, "square"), 340);
+    });
+  }
+
   alert() {
-    this.tone(76, 0.35, 0.09, "sawtooth");
+    this.playCategory("alert", 500, () => {
+      this.tone(76, 0.35, 0.09, "sawtooth");
+      this.schedule(() => this.tone(58, 0.28, 0.08, "square"), 180);
+    });
+  }
+
+  gameOver() {
+    this.playCategory("gameover", 950, () => {
+      this.tone(76, 0.32, 0.09, "sawtooth");
+      this.schedule(() => this.tone(54, 0.5, 0.1, "sawtooth"), 250);
+      this.schedule(() => this.tone(38, 0.62, 0.12, "sine"), 480);
+    });
+  }
+
+  levelComplete() {
+    this.playCategory("completion", 1100, () => {
+      this.tone(220, 0.22, 0.055, "triangle");
+      this.schedule(() => this.tone(330, 0.24, 0.055, "triangle"), 180);
+      this.schedule(() => this.tone(440, 0.38, 0.06, "triangle"), 390);
+    });
   }
 
   collect() {
-    this.tone(440, 0.09, 0.04);
-    window.setTimeout(() => this.tone(660, 0.12, 0.04), 90);
+    this.playCategory("collect", 320, () => {
+      this.tone(440, 0.09, 0.04);
+      this.schedule(() => this.tone(660, 0.12, 0.04), 90);
+    });
+  }
+
+  updateFootsteps(dt, player) {
+    if (!player.moving) {
+      this.footstepTimer = 0;
+      return;
+    }
+    this.footstepTimer -= dt;
+    if (this.footstepTimer > 0) return;
+
+    const mode = player.movementMode;
+    const interval =
+      mode === "running"
+        ? 0.31
+        : mode === "crouching" || mode === "hidden"
+          ? 0.62
+          : mode === "safe"
+            ? 0.72
+            : 0.43;
+    const surfaceMultiplier =
+      player.surfaceType === "debris"
+        ? 1.14
+        : player.surfaceType === "metal"
+          ? 0.84
+          : player.surfaceType === "wood"
+            ? 0.94
+            : 1;
+    this.footstepTimer = interval * surfaceMultiplier;
+    this.footstep(player.surfaceType, mode);
+  }
+
+  footstep(surface, mode) {
+    const surfaceSettings = {
+      wood: { frequency: 170, volume: 0.045 },
+      stone: { frequency: 110, volume: 0.055 },
+      metal: { frequency: 480, volume: 0.07 },
+      debris: { frequency: 230, volume: 0.075 },
+      normal: { frequency: 140, volume: 0.04 },
+    };
+    const settings = surfaceSettings[surface] || surfaceSettings.normal;
+    const modeMultiplier =
+      mode === "running"
+        ? 1.55
+        : mode === "crouching" || mode === "hidden"
+          ? 0.48
+          : mode === "safe"
+            ? 0.34
+            : 1;
+    this.playCategory("footstep", 150, () => {
+      this.noiseBurst(
+        mode === "running" ? 0.13 : 0.1,
+        settings.volume * modeMultiplier,
+        settings.frequency,
+      );
+      this.schedule(
+        () => this.tone(settings.frequency * 0.55, 0.07, 0.018, "sine"),
+        18,
+      );
+    });
   }
 }
 
@@ -1035,7 +1304,8 @@ class Game {
     this.levelManager = new LevelManager(LEVEL_PRESETS);
     this.progress = this.loadProgress();
     this.settings = this.loadSettings();
-    this.audio.enabled = this.settings.volume;
+    this.audio.setEnabled(this.settings.volume);
+    this.audio.setVolume(this.settings.masterVolume);
     this.menuOverlay = document.getElementById("menuOverlay");
     this.menuPanels = [...document.querySelectorAll("[data-panel]")];
     this.setupMenu();
@@ -1157,10 +1427,18 @@ class Game {
       const saved = JSON.parse(localStorage.getItem("silent-room-settings"));
       return {
         volume: saved?.volume !== false,
+        masterVolume:
+          typeof saved?.masterVolume === "number"
+            ? Math.max(0, Math.min(1, saved.masterVolume))
+            : 0.65,
         reducedEffects: saved?.reducedEffects === true,
       };
     } catch {
-      return { volume: true, reducedEffects: false };
+      return {
+        volume: true,
+        masterVolume: 0.65,
+        reducedEffects: false,
+      };
     }
   }
 
@@ -1197,6 +1475,13 @@ class Game {
       button.addEventListener("click", () => {
         this.handleSetting(button.dataset.setting);
       });
+    });
+
+    const volumeSlider = document.getElementById("volumeSlider");
+    volumeSlider.addEventListener("input", () => {
+      this.settings.masterVolume = Number(volumeSlider.value) / 100;
+      this.audio.setVolume(this.settings.masterVolume);
+      this.saveSettings();
     });
 
     document.addEventListener("fullscreenchange", () => {
@@ -1246,6 +1531,9 @@ class Game {
   }
 
   handleMenuAction(action) {
+    if (action !== "play" && action !== "start-level") {
+      this.audio.button();
+    }
     if (action === "play") {
       this.startGame();
     } else if (action === "start-level") {
@@ -1262,12 +1550,18 @@ class Game {
   handleSetting(setting) {
     const status = document.getElementById("settingsStatus");
     if (setting === "volume") {
+      if (this.settings.volume) this.audio.button();
       this.settings.volume = !this.settings.volume;
-      this.audio.enabled = this.settings.volume;
-      if (this.settings.volume) this.audio.unlock();
+      this.audio.setEnabled(this.settings.volume);
+      if (this.settings.volume) {
+        this.audio.button();
+        if (this.state === "playing") this.audio.startAmbience();
+      }
     } else if (setting === "effects") {
+      this.audio.button();
       this.settings.reducedEffects = !this.settings.reducedEffects;
     } else if (setting === "fullscreen") {
+      this.audio.button();
       if (!document.documentElement.requestFullscreen) {
         status.textContent = "Fullscreen is unavailable in this browser.";
         return;
@@ -1293,6 +1587,8 @@ class Game {
       this.settings.volume ? "ON" : "OFF";
     document.querySelector("#effectsSetting .setting-state").textContent =
       this.settings.reducedEffects ? "ON" : "OFF";
+    document.getElementById("volumeSlider").value =
+      String(Math.round(this.settings.masterVolume * 100));
   }
 
   showMenuPanel(name) {
@@ -1304,9 +1600,13 @@ class Game {
   }
 
   startGame() {
+    this.audio.setEnabled(this.settings.volume);
+    this.audio.setVolume(this.settings.masterVolume);
     this.audio.unlock();
     this.reset();
     this.state = "playing";
+    this.audio.door();
+    this.audio.startAmbience();
     this.menuOverlay.classList.add("is-hidden");
   }
 
@@ -1356,12 +1656,14 @@ class Game {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       if (this.timeRemaining <= 0) {
         this.state = "timed-out";
-        this.audio.alert();
+        this.audio.stopAmbience();
+        this.audio.gameOver();
         return;
       }
     }
 
     this.player.update(dt, this.input);
+    this.audio.updateFootsteps(dt, this.player);
     for (const enemy of this.enemies) {
       enemy.update(dt, this.player);
       if (resolveCharacterCollision(this.player, enemy)) {
@@ -1508,7 +1810,8 @@ class Game {
     } else if (this.selectedLevel === "haunted-chamber") {
       this.unlockLevel5();
     }
-    this.audio.tone(220, 0.6, 0.06, "triangle");
+    this.audio.stopAmbience();
+    this.audio.levelComplete();
   }
 
   interact() {
@@ -1529,7 +1832,8 @@ class Game {
     if (this.state !== "playing") return;
     this.state = "lost";
     this.flash = 1;
-    this.audio.alert();
+    this.audio.stopAmbience();
+    this.audio.gameOver();
   }
 
   render() {
