@@ -6,6 +6,13 @@ const ctx = canvas.getContext("2d");
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
 const TAU = Math.PI * 2;
+const LEVEL_NUMBERS = {
+  "quiet-room": 1,
+  "shifting-shadows": 2,
+  "forgotten-hallway": 3,
+  "haunted-chamber": 4,
+  "final-silence": 5,
+};
 
 class Input {
   constructor() {
@@ -1421,6 +1428,10 @@ class Game {
     this.timeLimit = preset.timeLimit || null;
     this.environmentPhase = 0;
     this.atmosphereBlend = 0;
+    this.score = 0;
+    this.quietMovementSeconds = 0;
+    this.finalScore = 0;
+    this.scoreBreakdown = null;
   }
 
   loadProgress() {
@@ -1742,6 +1753,7 @@ class Game {
     }
 
     this.player.update(dt, this.input);
+    this.updateScore(dt);
     this.audio.updateFootsteps(dt, this.player);
     for (const enemy of this.enemies) {
       enemy.update(dt, this.player);
@@ -1862,6 +1874,7 @@ class Game {
         this.message = `${object.label} ACQUIRED`;
         this.messageTimer = 2;
       }
+
     }
 
     const exit = LEVEL.exit;
@@ -1876,10 +1889,37 @@ class Game {
     }
   }
 
+  updateScore(dt) {
+    if (!this.player.moving) return;
+    const noise = this.player.noiseLevel;
+    if (noise < 25) {
+      this.quietMovementSeconds += dt;
+      this.score += dt * 12;
+    } else if (noise < 55) {
+      this.score += dt * 5;
+    }
+  }
+
   completeLevel() {
     if (this.state !== "playing") return;
     this.state =
       this.selectedLevel === "final-silence" ? "final-victory" : "won";
+    const completionBonus = 1000;
+    const timeBonus = Math.floor(
+      Math.max(0, this.timeRemaining || 0) * 50,
+    );
+    const quietBonus = Math.floor(this.quietMovementSeconds * 25);
+    this.scoreBreakdown = {
+      quietMovement: Math.floor(this.score),
+      completionBonus,
+      timeBonus,
+      quietBonus,
+    };
+    this.finalScore =
+      this.scoreBreakdown.quietMovement +
+      completionBonus +
+      timeBonus +
+      quietBonus;
     if (this.selectedLevel === "quiet-room") {
       this.unlockLevel2();
     } else if (this.selectedLevel === "shifting-shadows") {
@@ -1940,10 +1980,7 @@ class Game {
         this.selectedLevel === "quiet-room"
           ? "LEVEL 2 UNLOCKED • ENTER / R TO PLAY AGAIN"
           : "ENTER / R TO PLAY AGAIN";
-      this.renderOverlay(
-        `${this.levelManager.activeConfig.name} CLEARED`,
-        subtitle,
-      );
+      this.renderLevelComplete(subtitle);
     }
 
     if (this.flash > 0) {
@@ -2429,6 +2466,13 @@ class Game {
     ctx.fillStyle = "#777";
     ctx.font = "12px Courier New";
     ctx.fillText("ENTER / R TO RETURN TO THE FINAL ROOM", WIDTH / 2, 412);
+    ctx.fillStyle = "#d3b86f";
+    ctx.font = "bold 19px Courier New";
+    ctx.fillText(
+      `FINAL SCORE  ${String(this.finalScore).padStart(6, "0")}`,
+      WIDTH / 2,
+      455,
+    );
   }
 
   renderPlayer() {
@@ -2514,16 +2558,49 @@ class Game {
   }
 
   renderHUD() {
-    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
-    ctx.fillRect(24, 24, 430, 50);
-    ctx.fillStyle = "#aaa";
-    ctx.font = "13px Courier New";
+    const levelNumber = LEVEL_NUMBERS[this.selectedLevel] || 0;
+    const levelName = this.levelManager.activeConfig.name;
+    const objective =
+      LEVEL.objects.length === 0
+        ? "REACH THE EXIT"
+        : `COLLECT KEYS  ${this.collected} / ${this.objects.length}`;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
+    ctx.fillRect(24, 24, 350, 64);
+    ctx.fillRect(386, 24, 288, 64);
+    ctx.fillRect(WIDTH - 246, 24, 222, 64);
+
     ctx.textAlign = "left";
-    if (LEVEL.objects.length === 0) {
-      ctx.fillText("OBJECTIVE: REACH THE EXIT", 42, 55);
-    } else {
-      ctx.fillText(`KEYS: ${this.collected} / ${this.objects.length}`, 42, 55);
-    }
+    ctx.fillStyle = "#7f2929";
+    ctx.font = "bold 10px Courier New";
+    ctx.fillText(`LEVEL ${String(levelNumber).padStart(2, "0")}`, 42, 45);
+    ctx.fillStyle = "#d4d0c9";
+    ctx.font = "bold 15px Courier New";
+    ctx.fillText(levelName, 42, 66);
+
+    ctx.fillStyle = "#777";
+    ctx.font = "10px Courier New";
+    ctx.fillText("CURRENT OBJECTIVE", 404, 45);
+    ctx.fillStyle = "#c8c5bf";
+    ctx.font = "bold 12px Courier New";
+    ctx.fillText(objective, 404, 67);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#777";
+    ctx.font = "10px Courier New";
+    ctx.fillText("SCORE", WIDTH - 42, 45);
+    ctx.fillStyle = "#d3b86f";
+    ctx.font = "bold 18px Courier New";
+    ctx.fillText(String(Math.floor(this.score)).padStart(6, "0"), WIDTH - 42, 69);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#777";
+    ctx.font = "10px Courier New";
+    ctx.fillText("MISSION", 42, 108);
+    ctx.fillStyle = "#aaa";
+    ctx.font = "11px Courier New";
+    ctx.fillText(LEVEL.objective, 42, 125);
+
     const stateLabels = {
       idle: "IDLE",
       patrol: "PATROL",
@@ -2531,14 +2608,20 @@ class Game {
       search: "SEARCHING",
       return: "RETURNING",
     };
-    ctx.fillStyle = this.enemy.state === "investigate" ||
-      this.enemy.state === "search"
+    const highestAwareness = Math.max(
+      ...this.enemies.map((enemy) => enemy.awareness),
+    );
+    const mostAwareEnemy =
+      this.enemies.find((enemy) => enemy.awareness === highestAwareness) ||
+      this.enemy;
+    ctx.fillStyle = mostAwareEnemy.state === "investigate" ||
+      mostAwareEnemy.state === "search"
       ? "#aa2929"
       : "#777";
     ctx.fillText(
-      `PRESENCE: ${stateLabels[this.enemy.state] || "UNKNOWN"}`,
-      LEVEL.objects.length === 0 ? 270 : 130,
-      55,
+      `ENEMY: ${stateLabels[mostAwareEnemy.state] || "UNKNOWN"}`,
+      404,
+      125,
     );
 
     if (this.messageTimer > 0) {
@@ -2548,17 +2631,18 @@ class Game {
       ctx.fillText(this.message, WIDTH / 2, 89);
     }
 
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#555";
-    ctx.font = "12px Courier New";
-    ctx.fillText("SHIFT: RUN  |  C: CROUCH  |  ESC: PAUSE", WIDTH - 42, 55);
-
     if (this.timeRemaining !== null) {
-      const seconds = Math.ceil(this.timeRemaining);
+      const totalSeconds = Math.ceil(this.timeRemaining);
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60;
       ctx.textAlign = "right";
-      ctx.fillStyle = seconds <= 15 ? "#b43131" : "#c1aa72";
-      ctx.font = "bold 16px Courier New";
-      ctx.fillText(`TIME  00:${String(seconds).padStart(2, "0")}`, WIDTH - 42, 82);
+      ctx.fillStyle = totalSeconds <= 15 ? "#b43131" : "#c1aa72";
+      ctx.font = "bold 19px Courier New";
+      ctx.fillText(
+        `TIME  ${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
+        WIDTH - 42,
+        82,
+      );
     }
 
     this.renderNoiseMeter();
@@ -2571,7 +2655,7 @@ class Game {
       `${this.player.movementMode.toUpperCase()} / ${this.player.surfaceType.toUpperCase()}`;
     const status = noise < 25 ? "QUIET" : noise < 55 ? "AUDIBLE" : "LOUD";
     const meterX = 24;
-    const meterY = 82;
+    const meterY = 146;
     const meterWidth = 210;
     const meterHeight = 28;
 
@@ -2607,9 +2691,11 @@ class Game {
   }
 
   renderAwarenessIndicator() {
-    const awareness = this.enemy.awareness * 100;
+    const awareness = Math.max(
+      ...this.enemies.map((enemy) => enemy.awareness * 100),
+    );
     const meterX = 24;
-    const meterY = 114;
+    const meterY = 178;
     const meterWidth = 210;
     const meterHeight = 26;
 
@@ -2636,6 +2722,58 @@ class Game {
     ctx.font = "9px Courier New";
     ctx.textAlign = "right";
     ctx.fillText(`${Math.round(awareness)}%`, meterX + meterWidth - 10, meterY + 22);
+  }
+
+  renderLevelComplete(subtitle) {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#9a3434";
+    ctx.font = "bold 38px Courier New";
+    ctx.fillText(
+      `${this.levelManager.activeConfig.name} CLEARED`,
+      WIDTH / 2,
+      172,
+    );
+    ctx.fillStyle = "#777";
+    ctx.font = "13px Courier New";
+    ctx.fillText(subtitle, WIDTH / 2, 205);
+
+    this.renderScoreBreakdown(WIDTH / 2, 270);
+  }
+
+  renderScoreBreakdown(centerX, startY) {
+    if (!this.scoreBreakdown) return;
+    const breakdown = this.scoreBreakdown;
+    const rows = [
+      ["QUIET MOVEMENT", breakdown.quietMovement],
+      ["LEVEL COMPLETION", breakdown.completionBonus],
+      ["TIME BONUS", breakdown.timeBonus],
+      ["QUIET BONUS", breakdown.quietBonus],
+    ];
+
+    ctx.fillStyle = "rgba(12, 12, 12, 0.92)";
+    ctx.fillRect(centerX - 190, startY - 30, 380, 205);
+    ctx.strokeStyle = "#3c3030";
+    ctx.strokeRect(centerX - 190, startY - 30, 380, 205);
+    ctx.textAlign = "left";
+    ctx.font = "12px Courier New";
+    rows.forEach(([label, value], index) => {
+      const y = startY + index * 32;
+      ctx.fillStyle = "#8e8a84";
+      ctx.fillText(label, centerX - 165, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#c9c5bd";
+      ctx.fillText(String(value).padStart(6, "0"), centerX + 165, y);
+      ctx.textAlign = "left";
+    });
+    ctx.fillStyle = "#6a2525";
+    ctx.fillRect(centerX - 165, startY + 135, 330, 2);
+    ctx.fillStyle = "#d3b86f";
+    ctx.font = "bold 18px Courier New";
+    ctx.fillText("FINAL SCORE", centerX - 165, startY + 168);
+    ctx.textAlign = "right";
+    ctx.fillText(String(this.finalScore).padStart(6, "0"), centerX + 165, startY + 168);
   }
 
   renderOverlay(title, subtitle) {
