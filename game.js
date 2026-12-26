@@ -767,7 +767,7 @@ const LEVEL_PRESETS = {
     enemySpeed: 98,
     hearingMultiplier: 2.15,
     timeLimit: 65,
-    objective: "ACTIVATE THE BRIDGES AND ESCAPE THE FINAL SWAMP",
+    objective: "COLLECT THE PACK, ACTIVATE EVERY BRIDGE, AND REACH THE FINAL EXIT",
     start: { x: 72, y: 340 },
     route: [
       { x: 250, y: 340 },
@@ -2269,6 +2269,26 @@ class Game {
       return;
     }
 
+    if (this.selectedLevel === "final-silence") {
+      const remainingResources = this.staminaCollectibles.filter(
+        (object) => !object.collected,
+      ).length;
+      if (remainingResources > 0) {
+        this.message = `${remainingResources} STAMINA PACK(S) REMAIN`;
+        this.messageTimer = 2;
+        return;
+      }
+
+      const remainingSwitches = LEVEL.environmentalSwitches.filter(
+        (environmentalSwitch) => !environmentalSwitch.active,
+      ).length;
+      if (remainingSwitches > 0) {
+        this.message = `${remainingSwitches} BRIDGE SWITCH(ES) REMAIN`;
+        this.messageTimer = 2;
+        return;
+      }
+    }
+
     if (this.timeRemaining > 0 && this.player.health > 0) {
       this.completeLevel();
     }
@@ -3078,20 +3098,28 @@ class Game {
     const levelNumber = LEVEL_NUMBERS[this.selectedLevel] || 0;
     const levelName = this.levelManager.activeConfig.name;
     const objective =
-      LEVEL.objects.length === 0
-        ? "REACH THE EXIT"
-        : `COLLECT KEYS  ${this.collected} / ${this.objects.length}`;
+      this.selectedLevel === "final-silence"
+        ? "FINAL EXIT — REACH BEFORE TIME EXPIRES"
+        : LEVEL.objects.length === 0
+          ? "REACH THE EXIT"
+          : `COLLECT KEYS  ${this.collected} / ${this.objects.length}`;
     const staminaCollected = this.staminaCollectibles.filter(
       (object) => object.collected,
     ).length;
     const checkpointsReached = this.completionCheckpoints.filter(
       (checkpoint) => checkpoint.visited,
     ).length;
+    const switchesActivated = LEVEL.environmentalSwitches.filter(
+      (environmentalSwitch) => environmentalSwitch.active,
+    ).length;
     const resourceSummary =
       `KEYS ${this.collected}/${this.objects.length} · ` +
       `PACKS ${staminaCollected}/${this.staminaCollectibles.length}` +
       (["haunted-chamber", "final-silence"].includes(this.selectedLevel)
         ? ` · ROUTES ${checkpointsReached}/${this.completionCheckpoints.length}`
+        : "") +
+      (this.selectedLevel === "final-silence"
+        ? ` · SW ${switchesActivated}/${LEVEL.environmentalSwitches.length}`
         : "");
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
