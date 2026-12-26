@@ -21,11 +21,12 @@ body {
   overflow: hidden;
   background:
     radial-gradient(circle at 50% 40%, #181818 0%, #080808 55%, #020202 100%);
+  touch-action: manipulation;
 }
 
 .game-shell {
   position: relative;
-  width: min(100vw, 1280px);
+  width: min(100vw, 1280px, calc(177.78vh - 24.89px));
   padding: 16px;
 }
 
@@ -469,6 +470,48 @@ body {
 
   .menu-footer {
     display: none;
+  }
+}
+
+@media (max-height: 700px) and (min-width: 601px) {
+  .game-shell {
+    padding: 8px;
+  }
+
+  .menu-overlay {
+    inset: 8px;
+  }
+
+  .menu-content {
+    padding: 24px clamp(24px, 4vw, 48px);
+  }
+
+  .game-brand {
+    margin-bottom: 18px;
+  }
+
+  .level-grid {
+    gap: 5px;
+    margin-top: 8px;
+  }
+
+  .level-card {
+    padding: 7px 10px;
+  }
+
+  .menu-footer {
+    bottom: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
