@@ -547,6 +547,14 @@ const LEVEL_PRESETS = {
       { x: 620, y: 332, w: 62, h: 62, kind: "obstacle" },
     ],
     objects: [],
+    staminaCollectibles: [
+      { x: 205, y: 270, amount: 35, label: "STAMINA PACK" },
+      { x: 720, y: 300, amount: 35, label: "STAMINA PACK" },
+    ],
+    restZones: [
+      { x: 75, y: 380, w: 74, h: 74 },
+      { x: 520, y: 250, w: 74, h: 74 },
+    ],
     exit: { x: 858, y: 442, w: 64, h: 74 },
   },
   "shifting-shadows": {
@@ -590,6 +598,14 @@ const LEVEL_PRESETS = {
       { x: 644, y: 24, w: 292, h: 492, type: "debris", noiseMultiplier: 1.38, speedMultiplier: 0.78 },
     ],
     objects: [],
+    staminaCollectibles: [
+      { x: 480, y: 80, amount: 35, label: "STAMINA PACK" },
+      { x: 800, y: 340, amount: 35, label: "STAMINA PACK" },
+    ],
+    restZones: [
+      { x: 48, y: 40, w: 58, h: 58 },
+      { x: 700, y: 470, w: 74, h: 46 },
+    ],
     exit: { x: 858, y: 68, w: 64, h: 74 },
   },
   "forgotten-hallway": {
@@ -649,6 +665,14 @@ const LEVEL_PRESETS = {
       { x: 559, y: 24, w: 377, h: 492, type: "debris", noiseMultiplier: 1.42, speedMultiplier: 0.76 },
     ],
     objects: [],
+    staminaCollectibles: [
+      { x: 330, y: 80, amount: 35, label: "STAMINA PACK" },
+      { x: 700, y: 470, amount: 35, label: "STAMINA PACK" },
+    ],
+    restZones: [
+      { x: 48, y: 40, w: 58, h: 58 },
+      { x: 700, y: 470, w: 74, h: 46 },
+    ],
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
   "haunted-chamber": {
@@ -711,6 +735,14 @@ const LEVEL_PRESETS = {
       { x: 845, y: 110, radius: 70 },
     ],
     objects: [],
+    staminaCollectibles: [
+      { x: 330, y: 90, amount: 35, label: "STAMINA PACK" },
+      { x: 700, y: 470, amount: 35, label: "STAMINA PACK" },
+    ],
+    restZones: [
+      { x: 48, y: 40, w: 58, h: 58 },
+      { x: 760, y: 480, w: 74, h: 36 },
+    ],
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
   "final-silence": {
@@ -794,6 +826,14 @@ const LEVEL_PRESETS = {
       { x: 850, y: 120, radius: 72 },
     ],
     objects: [],
+    staminaCollectibles: [
+      { x: 280, y: 90, amount: 35, label: "STAMINA PACK" },
+      { x: 600, y: 470, amount: 35, label: "STAMINA PACK" },
+    ],
+    restZones: [
+      { x: 48, y: 40, w: 58, h: 58 },
+      { x: 760, y: 480, w: 74, h: 36 },
+    ],
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
 };
@@ -844,6 +884,8 @@ class LevelManager {
       hidingAreas: config.hidingAreas || [],
       darkCorners: config.darkCorners || [],
       safeZones: config.safeZones || [],
+      restZones: config.restZones || [],
+      staminaCollectibles: config.staminaCollectibles || [],
       lightSources: config.lightSources || [],
       distractions: config.distractions || [],
       shiftWalls: config.shiftWalls || [],
@@ -877,6 +919,8 @@ class LevelManager {
       hidingAreas: [],
       darkCorners: [],
       safeZones: [],
+      restZones: [],
+      staminaCollectibles: [],
       lightSources: [],
       distractions: [],
       shiftWalls: [],
@@ -988,6 +1032,10 @@ class Player {
     this.moving = false;
     this.hidden = false;
     this.safe = false;
+    this.resting = false;
+    this.inRestZone = false;
+    this.stamina = 100;
+    this.maxStamina = 100;
     this.surfaceType = "normal";
     this.surfaceNoiseMultiplier = 1;
     this.surfaceSpeedMultiplier = 1;
@@ -1003,7 +1051,7 @@ class Player {
 
     const moving = dx !== 0 || dy !== 0;
     this.moving = moving;
-    const running = input.isDown("Shift");
+    const running = input.isDown("Shift") && this.stamina > 0;
     this.crouching = input.isDown("c", "C");
     this.hidden =
       this.crouching &&
@@ -1014,14 +1062,24 @@ class Player {
           this.y >= area.y &&
           this.y <= area.y + area.h,
       );
-    this.safe = LEVEL.safeZones.some(
+    this.inRestZone = LEVEL.restZones.some(
+      (zone) =>
+        this.x >= zone.x &&
+        this.x <= zone.x + zone.w &&
+        this.y >= zone.y &&
+        this.y <= zone.y + zone.h,
+    );
+    this.resting = this.inRestZone && !moving;
+    this.safe =
+      this.inRestZone ||
+      LEVEL.safeZones.some(
       (zone) =>
         zone.active &&
         this.x >= zone.x &&
         this.x <= zone.x + zone.w &&
         this.y >= zone.y &&
         this.y <= zone.y + zone.h,
-    );
+      );
 
     if (moving) {
       const length = Math.hypot(dx, dy);
@@ -1060,6 +1118,9 @@ class Player {
         : running
           ? "running"
           : "walking";
+      if (running) {
+        this.stamina = clamp(this.stamina - 30 * dt, 0, this.maxStamina);
+      }
       const targetNoise =
         (this.safe ? 2 : this.hidden ? 4 : this.crouching ? 12 : running ? 88 : 42) *
         this.surfaceNoiseMultiplier;
@@ -1078,7 +1139,12 @@ class Player {
       this.constrainToScreen();
       this.animationState = this.crouching ? "crouch" : "idle";
       this.animationTime += dt * (this.crouching ? 2 : 3);
-      this.movementMode = "idle";
+      this.movementMode = this.resting ? "resting" : "idle";
+      this.stamina = clamp(
+        this.stamina + (this.resting ? 34 : 12) * dt,
+        0,
+        this.maxStamina,
+      );
       this.noiseLevel = Math.max(0, this.noiseLevel - 28 * dt);
       this.noise = this.noiseLevel / 100;
     }
@@ -1479,6 +1545,10 @@ class Game {
     }
     this.enemy = this.enemies[0];
     this.objects = LEVEL.objects.map((object) => ({ ...object, collected: false }));
+    this.staminaCollectibles = LEVEL.staminaCollectibles.map((object) => ({
+      ...object,
+      collected: false,
+    }));
     this.collected = 0;
     this.message = "";
     this.messageTimer = 0;
@@ -2015,6 +2085,20 @@ class Game {
         this.messageTimer = 2;
       }
 
+      for (const object of this.staminaCollectibles) {
+        if (!object.collected && distance(this.player, object) < 34) {
+          object.collected = true;
+          this.player.stamina = clamp(
+            this.player.stamina + object.amount,
+            0,
+            this.player.maxStamina,
+          );
+          this.audio.collect();
+          this.message = `${object.label} ACQUIRED`;
+          this.messageTimer = 2;
+        }
+      }
+
     }
 
     const exit = LEVEL.exit;
@@ -2266,9 +2350,11 @@ class Game {
     this.renderHidingAreas();
     this.renderDarkCorners();
     this.renderSafeZones();
+    this.renderRestZones();
     this.renderDynamicLighting();
     this.renderExit();
     this.renderObjects();
+    this.renderStaminaCollectibles();
     for (const enemy of this.enemies) {
       this.renderEnemy(enemy);
     }
@@ -2332,6 +2418,22 @@ class Game {
       ctx.fillRect(-7, -7, 14, 14);
       ctx.strokeStyle = "#f2dc91";
       ctx.strokeRect(-9, -9, 18, 18);
+      ctx.restore();
+    }
+  }
+
+  renderStaminaCollectibles() {
+    for (const object of this.staminaCollectibles) {
+      if (object.collected) continue;
+      ctx.save();
+      ctx.translate(object.x, object.y);
+      ctx.fillStyle = "#4d7d75";
+      ctx.fillRect(-8, -11, 16, 22);
+      ctx.strokeStyle = "#88c7bc";
+      ctx.strokeRect(-10, -13, 20, 26);
+      ctx.fillStyle = "#b6ded7";
+      ctx.fillRect(-2, -7, 4, 14);
+      ctx.fillRect(-7, -2, 14, 4);
       ctx.restore();
     }
   }
@@ -2414,6 +2516,21 @@ class Game {
       ctx.font = "9px Courier New";
       ctx.textAlign = "center";
       ctx.fillText("SAFE", zone.x + zone.w / 2, zone.y + zone.h / 2);
+    }
+  }
+
+  renderRestZones() {
+    for (const zone of LEVEL.restZones) {
+      ctx.fillStyle = "rgba(65, 128, 112, 0.14)";
+      ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.strokeStyle = "rgba(116, 190, 173, 0.68)";
+      ctx.setLineDash([5, 5]);
+      ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#79b7a8";
+      ctx.font = "9px Courier New";
+      ctx.textAlign = "center";
+      ctx.fillText("REST", zone.x + zone.w / 2, zone.y + zone.h / 2);
     }
   }
 
@@ -2790,6 +2907,7 @@ class Game {
 
     this.renderNoiseMeter();
     this.renderAwarenessIndicator();
+    this.renderStaminaMeter();
   }
 
   renderNoiseMeter() {
@@ -2865,6 +2983,47 @@ class Game {
     ctx.font = "9px Courier New";
     ctx.textAlign = "right";
     ctx.fillText(`${Math.round(awareness)}%`, meterX + meterWidth - 10, meterY + 22);
+  }
+
+  renderStaminaMeter() {
+    const stamina = this.player.stamina;
+    const meterX = 24;
+    const meterY = 210;
+    const meterWidth = 210;
+    const meterHeight = 26;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    ctx.fillRect(meterX, meterY, meterWidth, meterHeight);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#777";
+    ctx.font = "10px Courier New";
+    ctx.fillText("STAMINA", meterX + 10, meterY + 11);
+
+    const barX = meterX + 82;
+    const barY = meterY + 7;
+    const barWidth = meterWidth - 92;
+    const barHeight = 9;
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+    ctx.fillStyle =
+      stamina > 55 ? "#698c72" : stamina > 25 ? "#b7a05d" : "#9d3030";
+    ctx.fillRect(
+      barX,
+      barY,
+      (barWidth * stamina) / this.player.maxStamina,
+      barHeight,
+    );
+    ctx.strokeStyle = "#444";
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+    ctx.fillStyle = "#777";
+    ctx.font = "9px Courier New";
+    ctx.textAlign = "right";
+    ctx.fillText(
+      `${Math.round(stamina)}%`,
+      meterX + meterWidth - 10,
+      meterY + 22,
+    );
   }
 
   renderLevelComplete(subtitle) {
