@@ -251,6 +251,67 @@ const LEVEL_PRESETS = {
     objects: [],
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
+  "haunted-chamber": {
+    name: "THE HAUNTED CHAMBER",
+    enemySpeed: 92,
+    hearingMultiplier: 1.9,
+    objective: "USE SILENCE AND SAFE ZONES TO REACH THE EXIT",
+    start: { x: 72, y: 480 },
+    route: [
+      { x: 110, y: 100 },
+      { x: 420, y: 100 },
+      { x: 420, y: 270 },
+      { x: 110, y: 270 },
+    ],
+    route2: [
+      { x: 580, y: 430 },
+      { x: 860, y: 430 },
+      { x: 860, y: 270 },
+      { x: 580, y: 270 },
+    ],
+    walls: [
+      { x: 0, y: 0, w: WIDTH, h: 24 },
+      { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
+      { x: 0, y: 0, w: 24, h: HEIGHT },
+      { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
+      { x: 255, y: 24, w: 24, h: 165, kind: "haunted" },
+      { x: 255, y: 275, w: 24, h: 241, kind: "haunted" },
+      { x: 535, y: 24, w: 24, h: 128, kind: "haunted" },
+      { x: 535, y: 240, w: 24, h: 276, kind: "haunted" },
+      { x: 24, y: 205, w: 150, h: 24, kind: "haunted" },
+      { x: 335, y: 205, w: 125, h: 24, kind: "haunted" },
+      { x: 615, y: 205, w: 321, h: 24, kind: "haunted" },
+      { x: 100, y: 92, w: 92, h: 58, kind: "furniture" },
+      { x: 320, y: 352, w: 132, h: 52, kind: "furniture" },
+      { x: 700, y: 98, w: 76, h: 76, kind: "furniture" },
+      { x: 785, y: 362, w: 92, h: 68, kind: "furniture" },
+    ],
+    movingObstacles: [
+      { x: 385, y: 262, w: 82, h: 28, kind: "moving", axis: "x", range: 78, speed: 1.05 },
+      { x: 655, y: 290, w: 30, h: 82, kind: "moving", axis: "y", range: 64, speed: 1.2 },
+    ],
+    surfaces: [
+      { x: 24, y: 24, w: 231, h: 492, type: "stone", noiseMultiplier: 1.24, speedMultiplier: 0.96 },
+      { x: 279, y: 24, w: 256, h: 492, type: "wood", noiseMultiplier: 0.72, speedMultiplier: 0.86 },
+      { x: 559, y: 24, w: 377, h: 492, type: "debris", noiseMultiplier: 1.48, speedMultiplier: 0.72 },
+    ],
+    safeZones: [
+      { x: 70, y: 380, w: 92, h: 92, duration: 7, interval: 18, active: false },
+      { x: 650, y: 55, w: 96, h: 96, duration: 7, interval: 22, active: false },
+    ],
+    lightSources: [
+      { x: 175, y: 150, radius: 105, phase: 0 },
+      { x: 470, y: 400, radius: 125, phase: 1.9 },
+      { x: 790, y: 170, radius: 115, phase: 3.7 },
+    ],
+    distractions: [
+      { x: 285, y: 125, radius: 70 },
+      { x: 690, y: 430, radius: 70 },
+      { x: 845, y: 110, radius: 70 },
+    ],
+    objects: [],
+    exit: { x: 858, y: 448, w: 64, h: 68 },
+  },
 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -284,6 +345,7 @@ class Player {
     this.crouching = false;
     this.moving = false;
     this.hidden = false;
+    this.safe = false;
     this.surfaceType = "normal";
     this.surfaceNoiseMultiplier = 1;
     this.surfaceSpeedMultiplier = 1;
@@ -310,6 +372,14 @@ class Player {
           this.y >= area.y &&
           this.y <= area.y + area.h,
       );
+    this.safe = LEVEL.safeZones.some(
+      (zone) =>
+        zone.active &&
+        this.x >= zone.x &&
+        this.x <= zone.x + zone.w &&
+        this.y >= zone.y &&
+        this.y <= zone.y + zone.h,
+    );
 
     if (moving) {
       const length = Math.hypot(dx, dy);
@@ -338,7 +408,9 @@ class Player {
       this.angle = Math.atan2(dy, dx);
       this.animationState = this.crouching ? "crouch" : "walk";
       this.animationTime += dt * (this.crouching ? 5 : running ? 11 : 9);
-      this.movementMode = this.hidden
+      this.movementMode = this.safe
+        ? "safe"
+        : this.hidden
         ? "hidden"
         : this.crouching
           ? "crouching"
@@ -346,7 +418,7 @@ class Player {
           ? "running"
           : "walking";
       const targetNoise =
-        (this.hidden ? 4 : this.crouching ? 12 : running ? 88 : 42) *
+        (this.safe ? 2 : this.hidden ? 4 : this.crouching ? 12 : running ? 88 : 42) *
         this.surfaceNoiseMultiplier;
       const noiseBlend = 1 - Math.exp(-7 * dt);
       this.noiseLevel += (targetNoise - this.noiseLevel) * noiseBlend;
@@ -512,6 +584,15 @@ class Enemy {
     const hearingRange =
       (45 + player.noise * 170) * this.hearingMultiplier;
     this.heard = player.noise > 0.16 && playerDistance < hearingRange;
+
+    const distraction = LEVEL.distractionSource;
+    if (
+      distraction &&
+      this.state !== "investigate" &&
+      distance(this, distraction) < 270
+    ) {
+      this.beginInvestigate(distraction);
+    }
 
     if (visible) {
       game.caught();
@@ -689,7 +770,7 @@ function resolveWallCollision(entity, axis) {
 }
 
 function canSee(enemy, player) {
-  if (player.hidden) return false;
+  if (player.hidden || player.safe) return false;
   const dx = player.x - enemy.x;
   const dy = player.y - enemy.y;
   const distanceToPlayer = Math.hypot(dx, dy);
@@ -741,6 +822,12 @@ class Game {
     LEVEL.surfaces = (preset.surfaces || []).map((surface) => ({ ...surface }));
     LEVEL.hidingAreas = (preset.hidingAreas || []).map((area) => ({ ...area }));
     LEVEL.darkCorners = (preset.darkCorners || []).map((corner) => ({ ...corner }));
+    LEVEL.safeZones = (preset.safeZones || []).map((zone) => ({ ...zone }));
+    LEVEL.lightSources = (preset.lightSources || []).map((source) => ({ ...source }));
+    LEVEL.distractions = (preset.distractions || []).map((item) => ({ ...item }));
+    LEVEL.distractionSource = null;
+    LEVEL.distractionTimer = 0;
+    LEVEL.safeZoneTimer = 0;
     LEVEL.shiftWalls = (preset.shiftWalls || []).map((wall) => ({ ...wall }));
     LEVEL.movingObstacles = (preset.movingObstacles || []).map(
       (obstacle) => ({ ...obstacle, baseX: obstacle.x, baseY: obstacle.y }),
@@ -775,6 +862,7 @@ class Game {
     this.flash = 0;
     this.timeRemaining = preset.timeLimit || null;
     this.timeLimit = preset.timeLimit || null;
+    this.environmentPhase = 0;
   }
 
   loadProgress() {
@@ -783,9 +871,14 @@ class Game {
       return {
         level2Unlocked: saved?.level2Unlocked === true,
         level3Unlocked: saved?.level3Unlocked === true,
+        level4Unlocked: saved?.level4Unlocked === true,
       };
     } catch {
-      return { level2Unlocked: false, level3Unlocked: false };
+      return {
+        level2Unlocked: false,
+        level3Unlocked: false,
+        level4Unlocked: false,
+      };
     }
   }
 
@@ -814,6 +907,20 @@ class Game {
       );
     } catch {
       return;
+    }
+
+    unlockLevel4() {
+      if (this.progress.level4Unlocked) return;
+      this.progress.level4Unlocked = true;
+      this.updateLevelCards();
+      try {
+        localStorage.setItem(
+          "silent-room-progress",
+          JSON.stringify(this.progress),
+        );
+      } catch {
+        return;
+      }
     }
   }
 
@@ -880,7 +987,8 @@ class Game {
       const unlocked =
         level === "quiet-room" ||
         (level === "shifting-shadows" && this.progress.level2Unlocked) ||
-        (level === "forgotten-hallway" && this.progress.level3Unlocked);
+        (level === "forgotten-hallway" && this.progress.level3Unlocked) ||
+        (level === "haunted-chamber" && this.progress.level4Unlocked);
       card.classList.toggle("is-locked", !unlocked);
       card.setAttribute("aria-disabled", String(!unlocked));
       const status = card.querySelector("small");
@@ -895,6 +1003,10 @@ class Game {
           status.textContent = this.progress.level3Unlocked
             ? "Unlocked · Two patrols"
             : "LOCKED · Complete SHIFTING SHADOWS";
+        } else if (level === "haunted-chamber") {
+          status.textContent = this.progress.level4Unlocked
+            ? "Unlocked · Advanced threat"
+            : "LOCKED · Complete THE FORGOTTEN HALLWAY";
         }
       }
     });
@@ -1027,8 +1139,14 @@ class Game {
       this.interact();
     }
 
-    updateEnvironment(dt) {
-      if (this.selectedLevel !== "shifting-shadows") return;
+  }
+
+  updateEnvironment(dt) {
+    if (this.selectedLevel === "haunted-chamber") {
+      this.updateHauntedEnvironment(dt);
+      return;
+    }
+    if (this.selectedLevel !== "shifting-shadows") return;
       LEVEL.environmentTime += dt;
       LEVEL.shiftTimer -= dt;
 
@@ -1056,7 +1174,44 @@ class Game {
           LEVEL.shiftWalls.filter((wall) => wall.kind === activeKind),
           LEVEL.movingObstacles,
         );
+  }
+
+  updateHauntedEnvironment(dt) {
+    LEVEL.environmentTime += dt;
+    LEVEL.distractionTimer -= dt;
+    LEVEL.safeZoneTimer += dt;
+
+    if (LEVEL.distractionTimer <= 0) {
+      const distraction =
+        LEVEL.distractions[
+          Math.floor(LEVEL.environmentTime / 12) % LEVEL.distractions.length
+        ];
+      LEVEL.distractionSource = { x: distraction.x, y: distraction.y };
+      LEVEL.distractionTimer = 9;
+      this.message = "A SOUND ECHOES ELSEWHERE";
+      this.messageTimer = 2;
+      this.audio.tone(132, 0.18, 0.07, "triangle");
     }
+
+    if (LEVEL.distractionTimer < 2.5) LEVEL.distractionSource = null;
+
+    for (const zone of LEVEL.safeZones) {
+      const cycle = (LEVEL.safeZoneTimer + zone.interval) % (zone.interval * 2);
+      zone.active = cycle < zone.duration;
+    }
+
+    for (const obstacle of LEVEL.movingObstacles) {
+      const offset =
+        Math.sin(LEVEL.environmentTime * obstacle.speed) * obstacle.range;
+      obstacle.x =
+        obstacle.baseX + (obstacle.axis === "x" ? offset : 0);
+      obstacle.y =
+        obstacle.baseY + (obstacle.axis === "y" ? offset : 0);
+    }
+
+    LEVEL.walls = LEVEL_PRESETS[this.selectedLevel].walls
+      .map((wall) => ({ ...wall }))
+      .concat(LEVEL.movingObstacles);
   }
 
   updateObjects() {
@@ -1089,6 +1244,8 @@ class Game {
       this.unlockLevel2();
     } else if (this.selectedLevel === "shifting-shadows") {
       this.unlockLevel3();
+    } else if (this.selectedLevel === "forgotten-hallway") {
+      this.unlockLevel4();
     }
     this.audio.tone(220, 0.6, 0.06, "triangle");
   }
@@ -1277,6 +1434,8 @@ class Game {
 
     this.renderHidingAreas();
     this.renderDarkCorners();
+    this.renderSafeZones();
+    this.renderDynamicLighting();
     this.renderExit();
     this.renderObjects();
     for (const enemy of this.enemies) {
@@ -1388,6 +1547,49 @@ class Game {
       gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = gradient;
       ctx.fillRect(corner.x, corner.y, corner.w, corner.h);
+    }
+  }
+
+  renderSafeZones() {
+    for (const zone of LEVEL.safeZones) {
+      if (!zone.active) continue;
+      ctx.fillStyle = "rgba(91, 166, 136, 0.16)";
+      ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.strokeStyle = "rgba(124, 210, 176, 0.72)";
+      ctx.setLineDash([6, 5]);
+      ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#7cc6a9";
+      ctx.font = "9px Courier New";
+      ctx.textAlign = "center";
+      ctx.fillText("SAFE", zone.x + zone.w / 2, zone.y + zone.h / 2);
+    }
+  }
+
+  renderDynamicLighting() {
+    if (this.selectedLevel !== "haunted-chamber") return;
+    const time = LEVEL.environmentTime;
+    for (const light of LEVEL.lightSources) {
+      const pulse = 0.82 + Math.sin(time * 1.7 + light.phase) * 0.18;
+      const radius = light.radius * pulse;
+      const gradient = ctx.createRadialGradient(
+        light.x,
+        light.y,
+        4,
+        light.x,
+        light.y,
+        radius,
+      );
+      gradient.addColorStop(0, "rgba(158, 172, 155, 0.15)");
+      gradient.addColorStop(0.55, "rgba(111, 126, 114, 0.07)");
+      gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(
+        light.x - radius,
+        light.y - radius,
+        radius * 2,
+        radius * 2,
+      );
     }
   }
 
