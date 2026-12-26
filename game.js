@@ -2289,6 +2289,12 @@ class Game {
       }
     }
 
+    if (this.player.stamina <= 0) {
+      this.message = "STAMINA DEPLETED — REST BEFORE EXITING";
+      this.messageTimer = 2;
+      return;
+    }
+
     if (this.timeRemaining > 0 && this.player.health > 0) {
       this.completeLevel();
     }
@@ -3113,14 +3119,15 @@ class Game {
       (environmentalSwitch) => environmentalSwitch.active,
     ).length;
     const resourceSummary =
-      `KEYS ${this.collected}/${this.objects.length} · ` +
-      `PACKS ${staminaCollected}/${this.staminaCollectibles.length}` +
-      (["haunted-chamber", "final-silence"].includes(this.selectedLevel)
-        ? ` · ROUTES ${checkpointsReached}/${this.completionCheckpoints.length}`
-        : "") +
-      (this.selectedLevel === "final-silence"
-        ? ` · SW ${switchesActivated}/${LEVEL.environmentalSwitches.length}`
-        : "");
+      this.selectedLevel === "final-silence"
+        ? `PACKS ${staminaCollected}/${this.staminaCollectibles.length} · ` +
+          `ROUTES ${checkpointsReached}/${this.completionCheckpoints.length} · ` +
+          `SW ${switchesActivated}/${LEVEL.environmentalSwitches.length}`
+        : `KEYS ${this.collected}/${this.objects.length} · ` +
+          `PACKS ${staminaCollected}/${this.staminaCollectibles.length}` +
+          (this.selectedLevel === "haunted-chamber"
+            ? ` · ROUTES ${checkpointsReached}/${this.completionCheckpoints.length}`
+            : "");
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
     ctx.fillRect(24, 24, 350, 64);
