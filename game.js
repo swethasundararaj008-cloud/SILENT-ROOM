@@ -2936,6 +2936,12 @@ class Game {
       LEVEL.objects.length === 0
         ? "REACH THE EXIT"
         : `COLLECT KEYS  ${this.collected} / ${this.objects.length}`;
+    const staminaCollected = this.staminaCollectibles.filter(
+      (object) => object.collected,
+    ).length;
+    const resourceSummary =
+      `KEYS ${this.collected}/${this.objects.length} · ` +
+      `PACKS ${staminaCollected}/${this.staminaCollectibles.length}`;
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
     ctx.fillRect(24, 24, 350, 64);
@@ -2956,6 +2962,9 @@ class Game {
     ctx.fillStyle = "#c8c5bf";
     ctx.font = "bold 12px Courier New";
     ctx.fillText(objective, 404, 67);
+    ctx.fillStyle = "#6f9e91";
+    ctx.font = "9px Courier New";
+    ctx.fillText(resourceSummary, 404, 82);
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#777";
@@ -3105,7 +3114,9 @@ class Game {
     const meterWidth = 210;
     const meterHeight = 26;
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    const isLow = stamina <= 25;
+    const pulse = isLow && Math.sin(this.gameplayVisualTime * 9) > 0;
+    ctx.fillStyle = pulse ? "rgba(90, 20, 20, 0.88)" : "rgba(0, 0, 0, 0.72)";
     ctx.fillRect(meterX, meterY, meterWidth, meterHeight);
     ctx.textAlign = "left";
     ctx.fillStyle = "#777";
@@ -3119,15 +3130,17 @@ class Game {
     ctx.fillStyle = "#202020";
     ctx.fillRect(barX, barY, barWidth, barHeight);
     ctx.fillStyle =
-      stamina > 55 ? "#698c72" : stamina > 25 ? "#b7a05d" : "#9d3030";
+      stamina > 55 ? "#698c72" : stamina > 25 ? "#b7a05d" : "#d54545";
     ctx.fillRect(
       barX,
       barY,
       (barWidth * stamina) / this.player.maxStamina,
       barHeight,
     );
-    ctx.strokeStyle = "#444";
+    ctx.strokeStyle = isLow ? (pulse ? "#ef5454" : "#9d3030") : "#444";
+    ctx.lineWidth = isLow ? 2 : 1;
     ctx.strokeRect(barX, barY, barWidth, barHeight);
+    ctx.lineWidth = 1;
 
     ctx.fillStyle = "#777";
     ctx.font = "9px Courier New";
@@ -3137,6 +3150,11 @@ class Game {
       meterX + meterWidth - 10,
       meterY + 22,
     );
+    if (isLow) {
+      ctx.fillStyle = pulse ? "#ff7777" : "#bb4a4a";
+      ctx.font = "bold 9px Courier New";
+      ctx.fillText("LOW", meterX + 10, meterY + 22);
+    }
   }
 
   renderHealthMeter() {
@@ -3146,7 +3164,9 @@ class Game {
     const meterWidth = 210;
     const meterHeight = 26;
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    const isLow = health <= 25;
+    const pulse = isLow && Math.sin(this.gameplayVisualTime * 9) > 0;
+    ctx.fillStyle = pulse ? "rgba(90, 20, 20, 0.88)" : "rgba(0, 0, 0, 0.72)";
     ctx.fillRect(meterX, meterY, meterWidth, meterHeight);
     ctx.textAlign = "left";
     ctx.fillStyle = "#777";
@@ -3160,15 +3180,17 @@ class Game {
     ctx.fillStyle = "#202020";
     ctx.fillRect(barX, barY, barWidth, barHeight);
     ctx.fillStyle =
-      health > 55 ? "#698c72" : health > 25 ? "#b7a05d" : "#9d3030";
+      health > 55 ? "#698c72" : health > 25 ? "#b7a05d" : "#d54545";
     ctx.fillRect(
       barX,
       barY,
       (barWidth * health) / this.player.maxHealth,
       barHeight,
     );
-    ctx.strokeStyle = "#444";
+    ctx.strokeStyle = isLow ? (pulse ? "#ef5454" : "#9d3030") : "#444";
+    ctx.lineWidth = isLow ? 2 : 1;
     ctx.strokeRect(barX, barY, barWidth, barHeight);
+    ctx.lineWidth = 1;
 
     ctx.fillStyle = "#777";
     ctx.font = "9px Courier New";
@@ -3178,6 +3200,11 @@ class Game {
       meterX + meterWidth - 10,
       meterY + 22,
     );
+    if (isLow) {
+      ctx.fillStyle = pulse ? "#ff7777" : "#bb4a4a";
+      ctx.font = "bold 9px Courier New";
+      ctx.fillText("LOW", meterX + 10, meterY + 22);
+    }
   }
 
   renderLevelComplete(subtitle) {
