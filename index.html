@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="0234: SILENT ROOM - a browser-based 2D horror stealth game."
+    />
+    <title>0234: SILENT ROOM</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <canvas
+        id="gameCanvas"
+        width="960"
+        height="540"
+        aria-label="0234: SILENT ROOM game canvas"
+      >
+        Your browser does not support HTML5 Canvas.
+      </canvas>
+      <div class="screen-reader-note">
+        Use WASD or arrow keys to move, Shift to sprint, E to interact, Escape
+        to pause, and R to restart.
+      </div>
+    </main>
+    <script src="game.js"></script>
+  </body>
+</html>
