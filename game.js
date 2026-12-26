@@ -676,53 +676,56 @@ const LEVEL_PRESETS = {
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
   "haunted-chamber": {
-    name: "THE HAUNTED CHAMBER",
+    name: "THE TOXIC SWAMP",
     enemySpeed: 92,
     hearingMultiplier: 1.9,
     timeLimit: 80,
-    objective: "USE SILENCE AND SAFE ZONES TO REACH THE EXIT",
-    start: { x: 72, y: 480 },
+    objective: "CROSS THE SWAMP USING THE LIMITED SAFE PATHS",
+    start: { x: 72, y: 340 },
     route: [
-      { x: 90, y: 180 },
-      { x: 420, y: 100 },
-      { x: 520, y: 270 },
-      { x: 110, y: 270 },
+      { x: 72, y: 340 },
+      { x: 250, y: 340 },
+      { x: 250, y: 180 },
+      { x: 520, y: 180 },
+      { x: 520, y: 340 },
+      { x: 650, y: 340 },
+      { x: 650, y: 180 },
+      { x: 850, y: 180 },
     ],
     route2: [
-      { x: 580, y: 430 },
-      { x: 890, y: 470 },
-      { x: 860, y: 270 },
-      { x: 580, y: 270 },
+      { x: 815, y: 475 },
+      { x: 815, y: 340 },
+      { x: 650, y: 340 },
+      { x: 650, y: 180 },
+      { x: 850, y: 180 },
     ],
     walls: [
       { x: 0, y: 0, w: WIDTH, h: 24 },
       { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
       { x: 0, y: 0, w: 24, h: HEIGHT },
       { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
-      { x: 255, y: 24, w: 24, h: 165, kind: "haunted" },
-      { x: 255, y: 275, w: 24, h: 241, kind: "haunted" },
-      { x: 535, y: 24, w: 24, h: 128, kind: "haunted" },
-      { x: 535, y: 240, w: 24, h: 276, kind: "haunted" },
-      { x: 24, y: 205, w: 150, h: 24, kind: "haunted" },
-      { x: 335, y: 205, w: 125, h: 24, kind: "haunted" },
-      { x: 615, y: 205, w: 321, h: 24, kind: "haunted" },
-      { x: 100, y: 92, w: 92, h: 58, kind: "furniture" },
-      { x: 320, y: 352, w: 132, h: 52, kind: "furniture" },
-      { x: 700, y: 98, w: 76, h: 76, kind: "furniture" },
-      { x: 785, y: 362, w: 92, h: 68, kind: "furniture" },
+      { x: 210, y: 24, w: 24, h: 155, kind: "swamp" },
+      { x: 480, y: 24, w: 24, h: 155, kind: "swamp" },
+      { x: 285, y: 370, w: 82, h: 54, kind: "furniture" },
+      { x: 565, y: 92, w: 78, h: 54, kind: "furniture" },
     ],
-    movingObstacles: [
-      { x: 385, y: 262, w: 82, h: 28, kind: "moving", axis: "x", range: 78, speed: 1.05 },
-      { x: 655, y: 290, w: 30, h: 82, kind: "moving", axis: "y", range: 64, speed: 1.2 },
-    ],
+    movingObstacles: [],
     surfaces: [
       { x: 24, y: 24, w: 231, h: 492, type: "stone", noiseMultiplier: 1.24, speedMultiplier: 0.96 },
       { x: 279, y: 24, w: 256, h: 492, type: "wood", noiseMultiplier: 0.72, speedMultiplier: 0.86 },
       { x: 559, y: 24, w: 377, h: 492, type: "debris", noiseMultiplier: 1.48, speedMultiplier: 0.72 },
     ],
-    safeZones: [
-      { x: 70, y: 380, w: 92, h: 92, duration: 7, interval: 18, active: false },
-      { x: 650, y: 55, w: 96, h: 96, duration: 7, interval: 22, active: false },
+    safeZones: [],
+    hazardZones: [
+      { x: 24, y: 24, w: 186, h: 155, damage: 24 },
+      { x: 270, y: 24, w: 210, h: 155, damage: 24 },
+      { x: 540, y: 24, w: 180, h: 155, damage: 24 },
+      { x: 24, y: 230, w: 205, h: 95, damage: 24 },
+      { x: 350, y: 230, w: 150, h: 95, damage: 24 },
+      { x: 620, y: 230, w: 316, h: 95, damage: 24 },
+      { x: 24, y: 360, w: 180, h: 156, damage: 24 },
+      { x: 310, y: 360, w: 170, h: 156, damage: 24 },
+      { x: 610, y: 360, w: 150, h: 156, damage: 24 },
     ],
     lightSources: [
       { x: 175, y: 150, radius: 105, phase: 0 },
@@ -740,7 +743,7 @@ const LEVEL_PRESETS = {
       { x: 700, y: 470, amount: 35, label: "STAMINA PACK" },
     ],
     restZones: [
-      { x: 48, y: 40, w: 58, h: 58 },
+      { x: 220, y: 340, w: 58, h: 58 },
       { x: 760, y: 480, w: 74, h: 36 },
     ],
     exit: { x: 858, y: 448, w: 64, h: 68 },
@@ -884,6 +887,7 @@ class LevelManager {
       hidingAreas: config.hidingAreas || [],
       darkCorners: config.darkCorners || [],
       safeZones: config.safeZones || [],
+      hazardZones: config.hazardZones || [],
       restZones: config.restZones || [],
       staminaCollectibles: config.staminaCollectibles || [],
       lightSources: config.lightSources || [],
@@ -919,6 +923,7 @@ class LevelManager {
       hidingAreas: [],
       darkCorners: [],
       safeZones: [],
+      hazardZones: [],
       restZones: [],
       staminaCollectibles: [],
       lightSources: [],
@@ -1032,6 +1037,9 @@ class Player {
     this.moving = false;
     this.hidden = false;
     this.safe = false;
+    this.inHazard = false;
+    this.health = 100;
+    this.maxHealth = 100;
     this.resting = false;
     this.inRestZone = false;
     this.stamina = 100;
@@ -1963,6 +1971,8 @@ class Game {
     }
 
     this.player.update(dt, this.input);
+    this.updateHazards(dt);
+    if (this.state !== GAME_STATES.PLAYING) return;
     this.updateScore(dt);
     this.audio.updateFootsteps(dt, this.player);
     for (const enemy of this.enemies) {
@@ -1986,6 +1996,7 @@ class Game {
       this.updateFinalEnvironment(dt);
       return;
     }
+
     if (this.selectedLevel === "haunted-chamber") {
       this.updateHauntedEnvironment(dt);
       return;
@@ -2019,6 +2030,34 @@ class Game {
           LEVEL.shiftWalls.filter((wall) => wall.kind === activeKind),
           LEVEL.movingObstacles,
         );
+  }
+
+  updateHazards(dt) {
+    const hazard = LEVEL.hazardZones.find((zone) =>
+      circleRectOverlap(this.player, zone),
+    );
+    const inHazard = Boolean(hazard);
+
+    if (inHazard) {
+      if (!this.player.inHazard) {
+        this.message = "TOXIC WATER — HEALTH DROPPING";
+        this.messageTimer = 2.2;
+        this.audio.tone(74, 0.24, 0.08, "sawtooth");
+      }
+      this.player.health = clamp(
+        this.player.health - (hazard?.damage || 24) * dt,
+        0,
+        this.player.maxHealth,
+      );
+      if (this.player.health <= 0) {
+        this.gameOverReason = "TOXIC WATER";
+        this.transitionTo(GAME_STATES.GAME_OVER);
+        this.flash = 1;
+        this.audio.stopAmbience();
+        this.audio.gameOver();
+      }
+    }
+    this.player.inHazard = inHazard;
   }
 
   updateFinalEnvironment(dt) {
@@ -2349,6 +2388,7 @@ class Game {
 
     this.renderHidingAreas();
     this.renderDarkCorners();
+    this.renderHazardZones();
     this.renderSafeZones();
     this.renderRestZones();
     this.renderDynamicLighting();
@@ -2516,6 +2556,25 @@ class Game {
       ctx.font = "9px Courier New";
       ctx.textAlign = "center";
       ctx.fillText("SAFE", zone.x + zone.w / 2, zone.y + zone.h / 2);
+    }
+
+    renderHazardZones() {
+      for (const zone of LEVEL.hazardZones) {
+        ctx.fillStyle = "rgba(44, 112, 70, 0.42)";
+        ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+        ctx.strokeStyle = "rgba(91, 184, 112, 0.78)";
+        ctx.setLineDash([8, 7]);
+        ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#65a978";
+        ctx.font = "9px Courier New";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          "TOXIC",
+          zone.x + zone.w / 2,
+          zone.y + zone.h / 2,
+        );
+      }
     }
   }
 
@@ -2908,6 +2967,7 @@ class Game {
     this.renderNoiseMeter();
     this.renderAwarenessIndicator();
     this.renderStaminaMeter();
+    this.renderHealthMeter();
   }
 
   renderNoiseMeter() {
@@ -3021,6 +3081,47 @@ class Game {
     ctx.textAlign = "right";
     ctx.fillText(
       `${Math.round(stamina)}%`,
+      meterX + meterWidth - 10,
+      meterY + 22,
+    );
+  }
+
+  renderHealthMeter() {
+    const health = this.player.health;
+    const meterX = 24;
+    const meterY = 242;
+    const meterWidth = 210;
+    const meterHeight = 26;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    ctx.fillRect(meterX, meterY, meterWidth, meterHeight);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#777";
+    ctx.font = "10px Courier New";
+    ctx.fillText("HEALTH", meterX + 10, meterY + 11);
+
+    const barX = meterX + 82;
+    const barY = meterY + 7;
+    const barWidth = meterWidth - 92;
+    const barHeight = 9;
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+    ctx.fillStyle =
+      health > 55 ? "#698c72" : health > 25 ? "#b7a05d" : "#9d3030";
+    ctx.fillRect(
+      barX,
+      barY,
+      (barWidth * health) / this.player.maxHealth,
+      barHeight,
+    );
+    ctx.strokeStyle = "#444";
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+    ctx.fillStyle = "#777";
+    ctx.font = "9px Courier New";
+    ctx.textAlign = "right";
+    ctx.fillText(
+      `${Math.round(health)}%`,
       meterX + meterWidth - 10,
       meterY + 22,
     );
