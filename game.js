@@ -680,7 +680,7 @@ const LEVEL_PRESETS = {
     enemySpeed: 92,
     hearingMultiplier: 1.9,
     timeLimit: 80,
-    objective: "CROSS THE SWAMP USING THE LIMITED SAFE PATHS",
+    objective: "NAVIGATE THE SWAMP AND REACH THE EXIT BEFORE TIME EXPIRES",
     start: { x: 72, y: 340 },
     route: [
       { x: 72, y: 340 },
@@ -718,6 +718,11 @@ const LEVEL_PRESETS = {
       { x: 500, y: 270, w: 106, h: 50, duration: 4, interval: 9, phase: 3, active: true },
       { x: 190, y: 405, w: 102, h: 48, duration: 3.5, interval: 8, phase: 1.5, active: true },
       { x: 485, y: 405, w: 102, h: 48, duration: 3.5, interval: 8, phase: 5, active: true },
+    ],
+    completionCheckpoints: [
+      { x: 250, y: 180, label: "ROUTE 01" },
+      { x: 520, y: 340, label: "ROUTE 02" },
+      { x: 650, y: 180, label: "ROUTE 03" },
     ],
     surfaces: [
       { x: 24, y: 24, w: 231, h: 492, type: "stone", noiseMultiplier: 1.24, speedMultiplier: 0.96 },
@@ -898,6 +903,7 @@ class LevelManager {
       safeZones: config.safeZones || [],
       hazardZones: config.hazardZones || [],
       platforms: config.platforms || [],
+      completionCheckpoints: config.completionCheckpoints || [],
       restZones: config.restZones || [],
       staminaCollectibles: config.staminaCollectibles || [],
       lightSources: config.lightSources || [],
@@ -935,6 +941,7 @@ class LevelManager {
       safeZones: [],
       hazardZones: [],
       platforms: [],
+      completionCheckpoints: [],
       restZones: [],
       staminaCollectibles: [],
       lightSources: [],
@@ -1568,6 +1575,9 @@ class Game {
       ...object,
       collected: false,
     }));
+    this.completionCheckpoints = LEVEL.completionCheckpoints.map(
+      (checkpoint) => ({ ...checkpoint, visited: false }),
+    );
     this.collected = 0;
     this.message = "";
     this.messageTimer = 0;
@@ -1984,6 +1994,7 @@ class Game {
     this.player.update(dt, this.input);
     this.updateHazards(dt);
     if (this.state !== GAME_STATES.PLAYING) return;
+    this.updateLevel4Completion();
     this.updateScore(dt);
     this.audio.updateFootsteps(dt, this.player);
     for (const enemy of this.enemies) {
@@ -2170,12 +2181,50 @@ class Game {
 
     const exit = LEVEL.exit;
     if (
+      this.selectedLevel !== "haunted-chamber" &&
       this.collected === this.objects.length &&
       this.player.x > exit.x &&
       this.player.x < exit.x + exit.w &&
       this.player.y > exit.y &&
       this.player.y < exit.y + exit.h
     ) {
+      this.completeLevel();
+    }
+  }
+
+  updateLevel4Completion() {
+    if (this.selectedLevel !== "haunted-chamber") return;
+
+    for (const checkpoint of this.completionCheckpoints) {
+      if (
+        !checkpoint.visited &&
+        distance(this.player, checkpoint) < 34
+      ) {
+        checkpoint.visited = true;
+        this.message = `${checkpoint.label} REACHED`;
+        this.messageTimer = 2;
+        this.audio.collect();
+      }
+    }
+
+    const exit = LEVEL.exit;
+    const atExit =
+      this.player.x > exit.x &&
+      this.player.x < exit.x + exit.w &&
+      this.player.y > exit.y &&
+      this.player.y < exit.y + exit.h;
+    if (!atExit) return;
+
+    const remaining = this.completionCheckpoints.filter(
+      (checkpoint) => !checkpoint.visited,
+    ).length;
+    if (remaining > 0) {
+      this.message = `${remaining} ROUTE CHECKPOINT(S) REMAIN`;
+      this.messageTimer = 2;
+      return;
+    }
+
+    if (this.timeRemaining > 0 && this.player.health > 0) {
       this.completeLevel();
     }
   }
@@ -2427,6 +2476,7 @@ class Game {
     this.renderExit();
     this.renderObjects();
     this.renderStaminaCollectibles();
+    this.renderCompletionCheckpoints();
     for (const enemy of this.enemies) {
       this.renderEnemy(enemy);
     }
@@ -2470,9 +2520,16 @@ class Game {
 
   renderExit() {
     const exit = LEVEL.exit;
-    ctx.fillStyle = this.collected === this.objects.length ? "#29402e" : "#351515";
+    const level4Complete =
+      this.selectedLevel === "haunted-chamber" &&
+      this.completionCheckpoints.every((checkpoint) => checkpoint.visited);
+    const exitReady =
+      this.selectedLevel === "haunted-chamber"
+        ? level4Complete
+        : this.collected === this.objects.length;
+    ctx.fillStyle = exitReady ? "#29402e" : "#351515";
     ctx.fillRect(exit.x, exit.y, exit.w, exit.h);
-    ctx.strokeStyle = this.collected === this.objects.length ? "#72b17d" : "#7b2727";
+    ctx.strokeStyle = exitReady ? "#72b17d" : "#7b2727";
     ctx.strokeRect(exit.x + 3, exit.y + 3, exit.w - 6, exit.h - 6);
     ctx.fillStyle = "#bbb";
     ctx.font = "11px Courier New";
@@ -2506,6 +2563,26 @@ class Game {
       ctx.fillStyle = "#b6ded7";
       ctx.fillRect(-2, -7, 4, 14);
       ctx.fillRect(-7, -2, 14, 4);
+      ctx.restore();
+    }
+  }
+
+  renderCompletionCheckpoints() {
+    for (const checkpoint of this.completionCheckpoints) {
+      ctx.save();
+      ctx.translate(checkpoint.x, checkpoint.y);
+      ctx.fillStyle = checkpoint.visited
+        ? "rgba(98, 142, 108, 0.42)"
+        : "rgba(178, 154, 82, 0.34)";
+      ctx.beginPath();
+      ctx.arc(0, 0, checkpoint.visited ? 13 : 17, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = checkpoint.visited ? "#75a687" : "#d2b762";
+      ctx.setLineDash(checkpoint.visited ? [] : [4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, checkpoint.visited ? 13 : 17, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
   }
@@ -2939,9 +3016,15 @@ class Game {
     const staminaCollected = this.staminaCollectibles.filter(
       (object) => object.collected,
     ).length;
+    const checkpointsReached = this.completionCheckpoints.filter(
+      (checkpoint) => checkpoint.visited,
+    ).length;
     const resourceSummary =
       `KEYS ${this.collected}/${this.objects.length} · ` +
-      `PACKS ${staminaCollected}/${this.staminaCollectibles.length}`;
+      `PACKS ${staminaCollected}/${this.staminaCollectibles.length}` +
+      (this.selectedLevel === "haunted-chamber"
+        ? ` · ROUTES ${checkpointsReached}/${this.completionCheckpoints.length}`
+        : "");
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
     ctx.fillRect(24, 24, 350, 64);
