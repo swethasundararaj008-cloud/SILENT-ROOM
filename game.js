@@ -55,6 +55,7 @@ class AudioController {
   }
 
   unlock() {
+    if (!this.enabled) return;
     if (!this.context) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (AudioContext) this.context = new AudioContext();
@@ -63,7 +64,7 @@ class AudioController {
   }
 
   tone(frequency, duration, volume = 0.05, type = "sine") {
-    if (!this.context) return;
+    if (!this.enabled || !this.context) return;
 
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
@@ -79,6 +80,41 @@ class AudioController {
     oscillator.start();
     oscillator.stop(this.context.currentTime + duration);
   }
+
+  const LEVEL_PRESETS = {
+    "room-0234": {
+      name: "ROOM 0234",
+      enemySpeed: 68,
+      route: [
+        { x: 680, y: 74 },
+        { x: 890, y: 74 },
+        { x: 890, y: 360 },
+        { x: 690, y: 360 },
+      ],
+    },
+    "long-hall": {
+      name: "THE LONG HALL",
+      enemySpeed: 88,
+      route: [
+        { x: 680, y: 74 },
+        { x: 890, y: 74 },
+        { x: 890, y: 360 },
+        { x: 690, y: 360 },
+        { x: 580, y: 360 },
+      ],
+    },
+    "dark-wing": {
+      name: "DARKENED WING",
+      enemySpeed: 74,
+      route: [
+        { x: 890, y: 74 },
+        { x: 680, y: 74 },
+        { x: 890, y: 360 },
+        { x: 690, y: 360 },
+        { x: 890, y: 200 },
+      ],
+    },
+  };
 
   alert() {
     this.tone(76, 0.35, 0.09, "sawtooth");
@@ -168,7 +204,7 @@ class Player {
 }
 
 class Enemy {
-  constructor(points) {
+  constructor(points, speed = 68) {
     this.points = points;
     this.pointIndex = 0;
     this.x = points[0].x;
@@ -176,7 +212,7 @@ class Enemy {
     this.radius = 14;
     this.angle = 0;
     this.state = "patrol";
-    this.speed = 68;
+    this.speed = speed;
     this.alertTimer = 0;
     this.lastSeen = { x: this.x, y: this.y };
   }
@@ -272,6 +308,12 @@ class Game {
     this.input = new Input();
     this.audio = new AudioController();
     this.state = "title";
+    this.selectedLevel = "room-0234";
+    this.settings = this.loadSettings();
+    this.audio.enabled = this.settings.volume;
+    this.menuOverlay = document.getElementById("menuOverlay");
+    this.menuPanels = [...document.querySelectorAll("[data-panel]")];
+    this.setupMenu();
     this.lastTime = performance.now();
     this.reset();
     requestAnimationFrame((time) => this.loop(time));
@@ -279,17 +321,140 @@ class Game {
 
   reset() {
     this.player = new Player(76, 290);
-    this.enemy = new Enemy([
-      { x: 680, y: 74 },
-      { x: 890, y: 74 },
-      { x: 890, y: 360 },
-      { x: 690, y: 360 },
-    ]);
+    const preset = LEVEL_PRESETS[this.selectedLevel];
+    this.enemy = new Enemy(preset.route, preset.enemySpeed);
     this.objects = LEVEL.objects.map((object) => ({ ...object, collected: false }));
     this.collected = 0;
     this.message = "";
     this.messageTimer = 0;
     this.flash = 0;
+  }
+
+  loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("silent-room-settings"));
+      return {
+        volume: saved?.volume !== false,
+        reducedEffects: saved?.reducedEffects === true,
+      };
+    } catch {
+      return { volume: true, reducedEffects: false };
+    }
+  }
+
+  saveSettings() {
+    try {
+      localStorage.setItem(
+        "silent-room-settings",
+        JSON.stringify(this.settings),
+      );
+    } catch {
+      const status = document.getElementById("settingsStatus");
+      status.textContent = "Settings could not be saved in this browser.";
+    }
+  }
+
+  setupMenu() {
+    document.querySelectorAll("[data-action]").forEach((button) => {
+      button.addEventListener("click", () => {
+        this.handleMenuAction(button.dataset.action);
+      });
+    });
+
+    document.querySelectorAll("[data-level]").forEach((button) => {
+      button.addEventListener("click", () => {
+        this.selectedLevel = button.dataset.level;
+        document.querySelectorAll("[data-level]").forEach((card) => {
+          card.classList.toggle("is-selected", card === button);
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-setting]").forEach((button) => {
+      button.addEventListener("click", () => {
+        this.handleSetting(button.dataset.setting);
+      });
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+      const state = document.fullscreenElement ? "EXIT" : "ENTER";
+      document.querySelector("#fullscreenSetting .setting-state").textContent =
+        state;
+    });
+
+    this.updateSettingsUI();
+  }
+
+  handleMenuAction(action) {
+    if (action === "play") {
+      this.startGame();
+    } else if (action === "start-level") {
+      this.startGame();
+    } else if (action === "back") {
+      this.showMenuPanel("main");
+    } else if (action === "confirm-exit") {
+      this.confirmExit();
+    } else {
+      this.showMenuPanel(action);
+    }
+  }
+
+  handleSetting(setting) {
+    const status = document.getElementById("settingsStatus");
+    if (setting === "volume") {
+      this.settings.volume = !this.settings.volume;
+      this.audio.enabled = this.settings.volume;
+      if (this.settings.volume) this.audio.unlock();
+    } else if (setting === "effects") {
+      this.settings.reducedEffects = !this.settings.reducedEffects;
+    } else if (setting === "fullscreen") {
+      if (!document.documentElement.requestFullscreen) {
+        status.textContent = "Fullscreen is unavailable in this browser.";
+        return;
+      }
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {
+          status.textContent = "Fullscreen could not be exited.";
+        });
+      } else {
+        document.documentElement.requestFullscreen().catch(() => {
+          status.textContent = "Fullscreen is unavailable in this browser.";
+        });
+      }
+      return;
+    }
+
+    this.saveSettings();
+    this.updateSettingsUI();
+  }
+
+  updateSettingsUI() {
+    document.querySelector("#volumeSetting .setting-state").textContent =
+      this.settings.volume ? "ON" : "OFF";
+    document.querySelector("#effectsSetting .setting-state").textContent =
+      this.settings.reducedEffects ? "ON" : "OFF";
+  }
+
+  showMenuPanel(name) {
+    this.menuPanels.forEach((panel) => {
+      const active = panel.dataset.panel === name;
+      panel.hidden = !active;
+      panel.classList.toggle("is-active", active);
+    });
+  }
+
+  startGame() {
+    this.audio.unlock();
+    this.reset();
+    this.state = "playing";
+    this.menuOverlay.classList.add("is-hidden");
+  }
+
+  confirmExit() {
+    const status = document.getElementById("exitStatus");
+    status.textContent =
+      "Exit requested. If the browser blocks closing, use its tab controls.";
+    window.close();
   }
 
   loop(time) {
@@ -303,7 +468,7 @@ class Game {
 
   update(dt) {
     if (this.input.wasPressed("Enter", " ")) {
-      if (this.state === "title" || this.state === "won" || this.state === "lost") {
+      if (this.state === "won" || this.state === "lost") {
         this.audio.unlock();
         this.reset();
         this.state = "playing";
@@ -400,34 +565,82 @@ class Game {
   }
 
   renderTitle() {
-    ctx.fillStyle = "#090909";
+    const time = performance.now() / 1000;
+    const flicker = this.settings.reducedEffects
+      ? 0.9
+      : 0.82 + Math.sin(time * 11) * 0.04 + (Math.sin(time * 2.3) > 0.985 ? 0.13 : 0);
+
+    ctx.fillStyle = "#070707";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    ctx.fillStyle = "#121212";
-    for (let i = 0; i < 70; i++) {
-      ctx.fillRect(
-        (i * 137) % WIDTH,
-        (i * 83) % HEIGHT,
-        1 + (i % 3),
-        1 + (i % 2),
-      );
+
+    const wallGradient = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
+    wallGradient.addColorStop(0, "#0a0a0a");
+    wallGradient.addColorStop(0.48, "#141414");
+    wallGradient.addColorStop(1, "#050505");
+    ctx.fillStyle = wallGradient;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.fillStyle = "#171717";
+    ctx.fillRect(0, 0, WIDTH, 42);
+    ctx.fillRect(0, HEIGHT - 48, WIDTH, 48);
+    ctx.fillStyle = "#090909";
+    ctx.beginPath();
+    ctx.moveTo(0, HEIGHT);
+    ctx.lineTo(WIDTH, HEIGHT);
+    ctx.lineTo(WIDTH, 300);
+    ctx.lineTo(600, 205);
+    ctx.lineTo(0, 300);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#242424";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(600, 205);
+    ctx.lineTo(600, HEIGHT);
+    ctx.moveTo(790, 250);
+    ctx.lineTo(790, HEIGHT);
+    ctx.moveTo(600, 205);
+    ctx.lineTo(790, 250);
+    ctx.stroke();
+
+    ctx.fillStyle = "#111";
+    ctx.fillRect(706, 90, 150, 250);
+    ctx.strokeStyle = "#2c2c2c";
+    ctx.strokeRect(706, 90, 150, 250);
+    ctx.fillStyle = "#080808";
+    ctx.fillRect(720, 104, 122, 220);
+    ctx.fillStyle = `rgba(126, 150, 148, ${0.12 * flicker})`;
+    ctx.fillRect(730, 114, 102, 90);
+    ctx.fillStyle = "#1d1d1d";
+    ctx.fillRect(730, 215, 102, 4);
+    ctx.fillRect(778, 114, 4, 100);
+
+    const light = ctx.createRadialGradient(790, 225, 10, 790, 225, 250);
+    light.addColorStop(0, `rgba(173, 187, 178, ${0.17 * flicker})`);
+    light.addColorStop(0.45, "rgba(110, 122, 115, 0.06)");
+    light.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = light;
+    ctx.fillRect(540, 0, WIDTH - 540, HEIGHT);
+
+    ctx.fillStyle = "#171717";
+    ctx.fillRect(880, 242, 10, 180);
+    ctx.fillRect(860, 270, 50, 12);
+    ctx.fillStyle = "#060606";
+    ctx.beginPath();
+    ctx.arc(884, 290, 12, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(184, 174, 158, 0.28)";
+    for (let i = 0; i < 32; i++) {
+      const x = (i * 151 + time * (5 + (i % 3))) % WIDTH;
+      const y = (i * 89 + time * (2 + (i % 5))) % HEIGHT;
+      ctx.fillRect(x, y, 1 + (i % 2), 1 + (i % 2));
     }
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#7b1111";
-    ctx.font = "bold 38px Courier New";
-    ctx.fillText("0234:", WIDTH / 2, 206);
-    ctx.fillStyle = "#d5d5d5";
-    ctx.font = "bold 62px Courier New";
-    ctx.fillText("SILENT ROOM", WIDTH / 2, 270);
-    ctx.fillStyle = "#777";
-    ctx.font = "16px Courier New";
-    ctx.fillText("COLLECT ALL THREE KEYS. DO NOT LET IT HEAR YOU.", WIDTH / 2, 318);
-    ctx.fillStyle = "#aaa";
-    ctx.font = "18px Courier New";
-    ctx.fillText("PRESS ENTER TO ENTER", WIDTH / 2, 382);
-    ctx.fillStyle = "#555";
-    ctx.font = "13px Courier New";
-    ctx.fillText("WASD / ARROWS  MOVE   SHIFT  SPRINT   E  INTERACT", WIDTH / 2, 434);
+    ctx.fillStyle = "rgba(110, 10, 10, 0.08)";
+    ctx.fillRect(0, 0, WIDTH, 4);
+    ctx.fillRect(0, HEIGHT - 4, WIDTH, 4);
   }
 
   renderLevel() {

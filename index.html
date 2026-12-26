@@ -20,6 +20,144 @@
       >
         Your browser does not support HTML5 Canvas.
       </canvas>
+      <section id="menuOverlay" class="menu-overlay" aria-label="Main menu">
+        <div class="menu-vignette" aria-hidden="true"></div>
+        <div class="menu-content">
+          <header class="game-brand">
+            <span class="brand-code">0234:</span>
+            <h1>SILENT ROOM</h1>
+            <p>A 2D HORROR STEALTH EXPERIENCE</p>
+          </header>
+
+          <div id="mainMenu" class="menu-panel is-active" data-panel="main">
+            <button class="menu-button primary" data-action="play">
+              <span>Play Game</span>
+              <small>Enter Room 0234</small>
+            </button>
+            <button class="menu-button" data-action="levels">
+              <span>Level Selection</span>
+              <small>Choose your nightmare</small>
+            </button>
+            <button class="menu-button" data-action="instructions">
+              <span>Instructions</span>
+              <small>Learn how to survive</small>
+            </button>
+            <button class="menu-button" data-action="settings">
+              <span>Settings</span>
+              <small>Sound and display</small>
+            </button>
+            <button class="menu-button danger" data-action="exit">
+              <span>Exit</span>
+              <small>Leave the room</small>
+            </button>
+          </div>
+
+          <div id="levelMenu" class="menu-panel" data-panel="levels" hidden>
+            <h2>Level Selection</h2>
+            <p class="panel-copy">Choose a room. Each route changes the threat.</p>
+            <div class="level-grid">
+              <button class="level-card is-selected" data-level="room-0234">
+                <span class="level-number">01</span>
+                <strong>ROOM 0234</strong>
+                <small>Standard patrol · 3 keys</small>
+              </button>
+              <button class="level-card" data-level="long-hall">
+                <span class="level-number">02</span>
+                <strong>THE LONG HALL</strong>
+                <small>Faster threat · 3 keys</small>
+              </button>
+              <button class="level-card" data-level="dark-wing">
+                <span class="level-number">03</span>
+                <strong>DARKENED WING</strong>
+                <small>Unpredictable patrol · 3 keys</small>
+              </button>
+            </div>
+            <div class="panel-actions">
+              <button class="menu-button compact" data-action="start-level">
+                Start Selected Level
+              </button>
+              <button class="menu-button compact secondary" data-action="back">
+                Back
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="instructionsMenu"
+            class="menu-panel"
+            data-panel="instructions"
+            hidden
+          >
+            <h2>Instructions</h2>
+            <div class="instruction-list">
+              <p><kbd>WASD</kbd> / <kbd>ARROWS</kbd><span>Move through the room</span></p>
+              <p><kbd>SHIFT</kbd><span>Sprint — but make more noise</span></p>
+              <p><kbd>E</kbd><span>Interact with the exit</span></p>
+              <p><kbd>ESC</kbd><span>Pause or resume</span></p>
+              <p><kbd>R</kbd><span>Restart the current room</span></p>
+            </div>
+            <p class="objective-copy">
+              Collect all three keys, avoid the watcher, and reach the exit.
+            </p>
+            <button class="menu-button compact secondary" data-action="back">
+              Back
+            </button>
+          </div>
+
+          <div id="settingsMenu" class="menu-panel" data-panel="settings" hidden>
+            <h2>Settings</h2>
+            <div class="settings-list">
+              <button id="volumeSetting" class="setting-row" data-setting="volume">
+                <span>
+                  <strong>Atmospheric Audio</strong>
+                  <small>Enable generated horror sound cues</small>
+                </span>
+                <b class="setting-state">ON</b>
+              </button>
+              <button
+                id="effectsSetting"
+                class="setting-row"
+                data-setting="effects"
+              >
+                <span>
+                  <strong>Reduced Effects</strong>
+                  <small>Limit flicker and screen flashes</small>
+                </span>
+                <b class="setting-state">OFF</b>
+              </button>
+              <button id="fullscreenSetting" class="setting-row" data-setting="fullscreen">
+                <span>
+                  <strong>Fullscreen</strong>
+                  <small>Expand the game to the display</small>
+                </span>
+                <b class="setting-state">ENTER</b>
+              </button>
+            </div>
+            <p id="settingsStatus" class="settings-status" aria-live="polite"></p>
+            <button class="menu-button compact secondary" data-action="back">
+              Back
+            </button>
+          </div>
+
+          <div id="exitConfirm" class="menu-panel exit-confirm" data-panel="exit" hidden>
+            <h2>Leave the room?</h2>
+            <p class="panel-copy">Your current run will be abandoned.</p>
+            <div class="panel-actions">
+              <button class="menu-button compact danger" data-action="confirm-exit">
+                Exit Game
+              </button>
+              <button class="menu-button compact secondary" data-action="back">
+                Cancel
+              </button>
+            </div>
+            <p id="exitStatus" class="settings-status" aria-live="polite"></p>
+          </div>
+        </div>
+        <div class="menu-footer">
+          <span>BUILD 0234 // SILENT ROOM</span>
+          <span>HEADPHONES RECOMMENDED</span>
+        </div>
+      </section>
       <div class="screen-reader-note">
         Use WASD or arrow keys to move, Shift to sprint, E to interact, Escape
         to pause, and R to restart.
