@@ -41,6 +41,33 @@ body {
     0 0 12px rgba(180, 0, 0, 0.12);
 }
 
+.pause-button {
+  position: absolute;
+  right: 30px;
+  bottom: 30px;
+  z-index: 5;
+  min-width: 86px;
+  padding: 8px 14px;
+  border: 1px solid #4a3030;
+  color: #b8b1aa;
+  background: rgba(8, 8, 8, 0.86);
+  font: bold 10px "Courier New", Courier, monospace;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease;
+}
+
+.pause-button:hover,
+.pause-button:focus-visible {
+  border-color: #8a3030;
+  color: #ece8e2;
+  background: rgba(68, 16, 16, 0.9);
+  outline: none;
+}
+
 .menu-overlay {
   position: absolute;
   inset: 16px;

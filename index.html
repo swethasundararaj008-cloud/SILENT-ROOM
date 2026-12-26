@@ -52,6 +52,23 @@
             </button>
           </div>
 
+          <div id="pauseMenu" class="menu-panel" data-panel="pause" hidden>
+            <h2>Paused</h2>
+            <p class="panel-copy">The room is frozen. Choose how to continue.</p>
+            <button class="menu-button primary" data-action="resume">
+              <span>Resume</span>
+              <small>Continue the current run</small>
+            </button>
+            <button class="menu-button" data-action="restart-level">
+              <span>Restart Level</span>
+              <small>Reset this room and its timer</small>
+            </button>
+            <button class="menu-button danger" data-action="main-menu">
+              <span>Main Menu</span>
+              <small>Return to the room selection menu</small>
+            </button>
+          </div>
+
           <div id="levelMenu" class="menu-panel" data-panel="levels" hidden>
             <h2>Level Selection</h2>
             <p class="panel-copy">Choose a room. Each route changes the threat.</p>
@@ -183,6 +200,15 @@
           <span>HEADPHONES RECOMMENDED</span>
         </div>
       </section>
+      <button
+        id="pauseButton"
+        class="pause-button"
+        data-action="pause"
+        aria-label="Pause game"
+        hidden
+      >
+        PAUSE
+      </button>
       <div class="screen-reader-note">
         Use WASD or arrow keys to move, Shift to run, C to crouch,
         E to interact, Escape to pause, and R to restart.

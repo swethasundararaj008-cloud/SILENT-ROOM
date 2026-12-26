@@ -39,7 +39,10 @@ const STATE_TRANSITIONS = Object.freeze({
     GAME_STATES.GAME_OVER,
     GAME_STATES.FINAL_VICTORY,
   ],
-  [GAME_STATES.PAUSED]: [GAME_STATES.PLAYING],
+  [GAME_STATES.PAUSED]: [
+    GAME_STATES.PLAYING,
+    GAME_STATES.MAIN_MENU,
+  ],
   [GAME_STATES.LEVEL_COMPLETED]: [GAME_STATES.PLAYING],
   [GAME_STATES.GAME_OVER]: [GAME_STATES.PLAYING],
   [GAME_STATES.FINAL_VICTORY]: [GAME_STATES.PLAYING],
@@ -1427,7 +1430,10 @@ class Game {
     this.atmosphereCanvas.height = HEIGHT;
     this.atmosphereContext = this.atmosphereCanvas.getContext("2d");
     this.atmosphereBlend = 0;
+    this.gameplayVisualTime = 0;
     this.menuOverlay = document.getElementById("menuOverlay");
+    this.pauseButton = document.getElementById("pauseButton");
+    this.pauseButton.hidden = true;
     this.menuPanels = [...document.querySelectorAll("[data-panel]")];
     this.setupMenu();
     this.lastTime = performance.now();
@@ -1468,6 +1474,7 @@ class Game {
     this.timeLimit = preset.timeLimit || null;
     this.environmentPhase = 0;
     this.atmosphereBlend = 0;
+    this.gameplayVisualTime = 0;
     this.score = 0;
     this.quietMovementSeconds = 0;
     this.finalScore = 0;
@@ -1679,6 +1686,14 @@ class Game {
       this.transitionTo(GAME_STATES.SETTINGS);
     } else if (action === "exit") {
       this.transitionTo(GAME_STATES.EXIT_CONFIRM);
+    } else if (action === "resume") {
+      this.transitionTo(GAME_STATES.PLAYING);
+    } else if (action === "restart-level") {
+      this.startGame();
+    } else if (action === "main-menu") {
+      this.transitionTo(GAME_STATES.MAIN_MENU);
+    } else if (action === "pause") {
+      this.transitionTo(GAME_STATES.PAUSED);
     } else {
       this.transitionTo(GAME_STATES.MAIN_MENU);
     }
@@ -1750,6 +1765,7 @@ class Game {
       );
     }
 
+    const previousState = this.state;
     this.state = nextState;
     const menuPanels = {
       [GAME_STATES.MAIN_MENU]: "main",
@@ -1757,18 +1773,38 @@ class Game {
       [GAME_STATES.INSTRUCTIONS]: "instructions",
       [GAME_STATES.SETTINGS]: "settings",
       [GAME_STATES.EXIT_CONFIRM]: "exit",
+      [GAME_STATES.PAUSED]: "pause",
     };
     const panel = menuPanels[nextState];
     const isMenuState = panel !== undefined;
 
     this.menuOverlay.classList.toggle("is-hidden", !isMenuState);
+    this.pauseButton.hidden = nextState !== GAME_STATES.PLAYING;
     if (panel) this.showMenuPanel(panel);
+
+    if (
+      nextState === GAME_STATES.PAUSED &&
+      previousState === GAME_STATES.PLAYING
+    ) {
+      this.audio.stopAmbience();
+    } else if (
+      nextState === GAME_STATES.PLAYING &&
+      previousState === GAME_STATES.PAUSED
+    ) {
+      this.audio.startAmbience();
+    } else if (
+      nextState === GAME_STATES.MAIN_MENU &&
+      previousState === GAME_STATES.PAUSED
+    ) {
+      this.audio.stopAmbience();
+    }
   }
 
   startGame() {
     this.audio.setEnabled(this.settings.volume);
     this.audio.setVolume(this.settings.masterVolume);
     this.audio.unlock();
+    this.audio.stopAmbience(true);
     this.reset();
     this.transitionTo(GAME_STATES.PLAYING);
     this.audio.door();
@@ -1802,8 +1838,6 @@ class Game {
   }
 
   update(dt) {
-    this.atmosphereBlend = Math.min(1, this.atmosphereBlend + dt * 1.35);
-
     if (this.input.wasPressed("Enter", " ")) {
       if (
         this.state === GAME_STATES.LEVEL_COMPLETED ||
@@ -1842,6 +1876,8 @@ class Game {
 
     if (this.state !== GAME_STATES.PLAYING) return;
 
+    this.atmosphereBlend = Math.min(1, this.atmosphereBlend + dt * 1.35);
+    this.gameplayVisualTime += dt;
     this.updateEnvironment(dt);
     if (this.timeRemaining !== null) {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
@@ -2079,9 +2115,6 @@ class Game {
     this.renderLevel();
     this.renderHUD();
 
-    if (this.state === GAME_STATES.PAUSED) {
-      this.renderOverlay("PAUSED", "ESC TO RESUME");
-    }
     if (this.state === GAME_STATES.GAME_OVER) {
       this.renderOverlay(
         this.gameOverReason,
@@ -2300,7 +2333,7 @@ class Game {
       if (object.collected) continue;
       ctx.save();
       ctx.translate(object.x, object.y);
-      ctx.rotate(performance.now() / 900);
+      ctx.rotate(this.gameplayVisualTime / 900);
       ctx.fillStyle = "#bda557";
       ctx.fillRect(-7, -7, 14, 14);
       ctx.strokeStyle = "#f2dc91";
@@ -2428,7 +2461,7 @@ class Game {
     if (!profile) return;
 
     const atmosphereCtx = this.atmosphereContext;
-    const time = performance.now() / 1000;
+    const time = this.gameplayVisualTime;
     const reducedEffects = this.settings.reducedEffects;
     const flicker =
       profile.flicker *
