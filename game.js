@@ -6,6 +6,44 @@ const ctx = canvas.getContext("2d");
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
 const TAU = Math.PI * 2;
+const GAME_STATES = Object.freeze({
+  MAIN_MENU: "main-menu",
+  LEVEL_SELECTION: "level-selection",
+  INSTRUCTIONS: "instructions",
+  SETTINGS: "settings",
+  EXIT_CONFIRM: "exit-confirm",
+  PLAYING: "playing",
+  PAUSED: "paused",
+  LEVEL_COMPLETED: "level-completed",
+  GAME_OVER: "game-over",
+  FINAL_VICTORY: "final-victory",
+});
+const STATE_TRANSITIONS = Object.freeze({
+  [GAME_STATES.MAIN_MENU]: [
+    GAME_STATES.LEVEL_SELECTION,
+    GAME_STATES.INSTRUCTIONS,
+    GAME_STATES.SETTINGS,
+    GAME_STATES.EXIT_CONFIRM,
+    GAME_STATES.PLAYING,
+  ],
+  [GAME_STATES.LEVEL_SELECTION]: [
+    GAME_STATES.MAIN_MENU,
+    GAME_STATES.PLAYING,
+  ],
+  [GAME_STATES.INSTRUCTIONS]: [GAME_STATES.MAIN_MENU],
+  [GAME_STATES.SETTINGS]: [GAME_STATES.MAIN_MENU],
+  [GAME_STATES.EXIT_CONFIRM]: [GAME_STATES.MAIN_MENU],
+  [GAME_STATES.PLAYING]: [
+    GAME_STATES.PAUSED,
+    GAME_STATES.LEVEL_COMPLETED,
+    GAME_STATES.GAME_OVER,
+    GAME_STATES.FINAL_VICTORY,
+  ],
+  [GAME_STATES.PAUSED]: [GAME_STATES.PLAYING],
+  [GAME_STATES.LEVEL_COMPLETED]: [GAME_STATES.PLAYING],
+  [GAME_STATES.GAME_OVER]: [GAME_STATES.PLAYING],
+  [GAME_STATES.FINAL_VICTORY]: [GAME_STATES.PLAYING],
+});
 const LEVEL_NUMBERS = {
   "quiet-room": 1,
   "shifting-shadows": 2,
@@ -1377,7 +1415,7 @@ class Game {
   constructor() {
     this.input = new Input();
     this.audio = new AudioController();
-    this.state = "title";
+    this.state = GAME_STATES.MAIN_MENU;
     this.selectedLevel = "quiet-room";
     this.levelManager = new LevelManager(LEVEL_PRESETS);
     this.progress = this.loadProgress();
@@ -1393,8 +1431,10 @@ class Game {
     this.menuPanels = [...document.querySelectorAll("[data-panel]")];
     this.setupMenu();
     this.lastTime = performance.now();
+    this.animationFrameId = null;
+    this.loopRunning = false;
     this.reset();
-    requestAnimationFrame((time) => this.loop(time));
+    this.startLoop();
   }
 
   reset() {
@@ -1432,6 +1472,7 @@ class Game {
     this.quietMovementSeconds = 0;
     this.finalScore = 0;
     this.scoreBreakdown = null;
+    this.gameOverReason = "YOU WERE FOUND";
   }
 
   loadProgress() {
@@ -1627,11 +1668,19 @@ class Game {
     } else if (action === "start-level") {
       this.startGame();
     } else if (action === "back") {
-      this.showMenuPanel("main");
+      this.transitionTo(GAME_STATES.MAIN_MENU);
     } else if (action === "confirm-exit") {
       this.confirmExit();
+    } else if (action === "levels") {
+      this.transitionTo(GAME_STATES.LEVEL_SELECTION);
+    } else if (action === "instructions") {
+      this.transitionTo(GAME_STATES.INSTRUCTIONS);
+    } else if (action === "settings") {
+      this.transitionTo(GAME_STATES.SETTINGS);
+    } else if (action === "exit") {
+      this.transitionTo(GAME_STATES.EXIT_CONFIRM);
     } else {
-      this.showMenuPanel(action);
+      this.transitionTo(GAME_STATES.MAIN_MENU);
     }
   }
 
@@ -1643,7 +1692,9 @@ class Game {
       this.audio.setEnabled(this.settings.volume);
       if (this.settings.volume) {
         this.audio.button();
-        if (this.state === "playing") this.audio.startAmbience();
+        if (this.state === GAME_STATES.PLAYING) {
+          this.audio.startAmbience();
+        }
       }
     } else if (setting === "effects") {
       this.audio.button();
@@ -1687,15 +1738,41 @@ class Game {
     });
   }
 
+  transitionTo(nextState) {
+    const validStates = Object.values(GAME_STATES);
+    if (!validStates.includes(nextState)) {
+      throw new Error(`Unknown game state: ${nextState}`);
+    }
+    const allowed = STATE_TRANSITIONS[this.state] || [];
+    if (this.state !== nextState && !allowed.includes(nextState)) {
+      throw new Error(
+        `Invalid game state transition: ${this.state} -> ${nextState}`,
+      );
+    }
+
+    this.state = nextState;
+    const menuPanels = {
+      [GAME_STATES.MAIN_MENU]: "main",
+      [GAME_STATES.LEVEL_SELECTION]: "levels",
+      [GAME_STATES.INSTRUCTIONS]: "instructions",
+      [GAME_STATES.SETTINGS]: "settings",
+      [GAME_STATES.EXIT_CONFIRM]: "exit",
+    };
+    const panel = menuPanels[nextState];
+    const isMenuState = panel !== undefined;
+
+    this.menuOverlay.classList.toggle("is-hidden", !isMenuState);
+    if (panel) this.showMenuPanel(panel);
+  }
+
   startGame() {
     this.audio.setEnabled(this.settings.volume);
     this.audio.setVolume(this.settings.masterVolume);
     this.audio.unlock();
     this.reset();
-    this.state = "playing";
+    this.transitionTo(GAME_STATES.PLAYING);
     this.audio.door();
     this.audio.startAmbience();
-    this.menuOverlay.classList.add("is-hidden");
   }
 
   confirmExit() {
@@ -1705,13 +1782,23 @@ class Game {
     window.close();
   }
 
+  startLoop() {
+    if (this.loopRunning) return;
+    this.loopRunning = true;
+    this.lastTime = performance.now();
+    this.animationFrameId = requestAnimationFrame((time) => this.loop(time));
+  }
+
   loop(time) {
+    this.animationFrameId = null;
     const dt = Math.min((time - this.lastTime) / 1000, 0.05);
     this.lastTime = time;
     this.update(dt);
     this.render();
     this.input.endFrame();
-    requestAnimationFrame((nextTime) => this.loop(nextTime));
+    this.animationFrameId = requestAnimationFrame((nextTime) =>
+      this.loop(nextTime),
+    );
   }
 
   update(dt) {
@@ -1719,33 +1806,48 @@ class Game {
 
     if (this.input.wasPressed("Enter", " ")) {
       if (
-        this.state === "won" ||
-        this.state === "lost" ||
-        this.state === "timed-out" ||
-        this.state === "final-victory"
+        this.state === GAME_STATES.LEVEL_COMPLETED ||
+        this.state === GAME_STATES.GAME_OVER ||
+        this.state === GAME_STATES.FINAL_VICTORY
       ) {
         this.audio.unlock();
         this.reset();
-        this.state = "playing";
+        this.transitionTo(GAME_STATES.PLAYING);
       }
     }
 
-    if (this.input.wasPressed("Escape") && this.state !== "title") {
-      this.state = this.state === "paused" ? "playing" : "paused";
+    if (
+      this.input.wasPressed("Escape") &&
+      (this.state === GAME_STATES.PLAYING ||
+        this.state === GAME_STATES.PAUSED)
+    ) {
+      this.transitionTo(
+        this.state === GAME_STATES.PAUSED
+          ? GAME_STATES.PLAYING
+          : GAME_STATES.PAUSED,
+      );
     }
 
-    if (this.input.wasPressed("r", "R") && this.state !== "title") {
+    if (
+      this.input.wasPressed("r", "R") &&
+      this.state !== GAME_STATES.MAIN_MENU &&
+      this.state !== GAME_STATES.LEVEL_SELECTION &&
+      this.state !== GAME_STATES.INSTRUCTIONS &&
+      this.state !== GAME_STATES.SETTINGS &&
+      this.state !== GAME_STATES.EXIT_CONFIRM
+    ) {
       this.reset();
-      this.state = "playing";
+      this.transitionTo(GAME_STATES.PLAYING);
     }
 
-    if (this.state !== "playing") return;
+    if (this.state !== GAME_STATES.PLAYING) return;
 
     this.updateEnvironment(dt);
     if (this.timeRemaining !== null) {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       if (this.timeRemaining <= 0) {
-        this.state = "timed-out";
+        this.gameOverReason = "TIME EXPIRED";
+        this.transitionTo(GAME_STATES.GAME_OVER);
         this.audio.stopAmbience();
         this.audio.gameOver();
         return;
@@ -1901,9 +2003,12 @@ class Game {
   }
 
   completeLevel() {
-    if (this.state !== "playing") return;
-    this.state =
-      this.selectedLevel === "final-silence" ? "final-victory" : "won";
+    if (this.state !== GAME_STATES.PLAYING) return;
+    this.transitionTo(
+      this.selectedLevel === "final-silence"
+        ? GAME_STATES.FINAL_VICTORY
+        : GAME_STATES.LEVEL_COMPLETED,
+    );
     const completionBonus = 1000;
     const timeBonus = Math.floor(
       Math.max(0, this.timeRemaining || 0) * 50,
@@ -1948,8 +2053,9 @@ class Game {
   }
 
   caught() {
-    if (this.state !== "playing") return;
-    this.state = "lost";
+    if (this.state !== GAME_STATES.PLAYING) return;
+    this.gameOverReason = "YOU WERE FOUND";
+    this.transitionTo(GAME_STATES.GAME_OVER);
     this.flash = 1;
     this.audio.stopAmbience();
     this.audio.gameOver();
@@ -1959,7 +2065,13 @@ class Game {
     ctx.fillStyle = "#050505";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    if (this.state === "title") {
+    if (
+      this.state === GAME_STATES.MAIN_MENU ||
+      this.state === GAME_STATES.LEVEL_SELECTION ||
+      this.state === GAME_STATES.INSTRUCTIONS ||
+      this.state === GAME_STATES.SETTINGS ||
+      this.state === GAME_STATES.EXIT_CONFIRM
+    ) {
       this.renderTitle();
       return;
     }
@@ -1967,15 +2079,19 @@ class Game {
     this.renderLevel();
     this.renderHUD();
 
-    if (this.state === "paused") this.renderOverlay("PAUSED", "ESC TO RESUME");
-    if (this.state === "lost") this.renderOverlay("YOU WERE FOUND", "ENTER / R TO RESTART");
-    if (this.state === "timed-out") {
-      this.renderOverlay("TIME EXPIRED", "ENTER / R TO TRY AGAIN");
+    if (this.state === GAME_STATES.PAUSED) {
+      this.renderOverlay("PAUSED", "ESC TO RESUME");
     }
-    if (this.state === "final-victory") {
+    if (this.state === GAME_STATES.GAME_OVER) {
+      this.renderOverlay(
+        this.gameOverReason,
+        "ENTER / R TO RESTART",
+      );
+    }
+    if (this.state === GAME_STATES.FINAL_VICTORY) {
       this.renderFinalVictory();
     }
-    if (this.state === "won") {
+    if (this.state === GAME_STATES.LEVEL_COMPLETED) {
       const subtitle =
         this.selectedLevel === "quiet-room"
           ? "LEVEL 2 UNLOCKED • ENTER / R TO PLAY AGAIN"
