@@ -312,6 +312,89 @@ const LEVEL_PRESETS = {
     objects: [],
     exit: { x: 858, y: 448, w: 64, h: 68 },
   },
+  "final-silence": {
+    name: "THE FINAL SILENCE",
+    enemySpeed: 98,
+    hearingMultiplier: 2.15,
+    timeLimit: 65,
+    objective: "REACH THE FINAL EXIT WITHOUT BEING DETECTED",
+    start: { x: 72, y: 480 },
+    route: [
+      { x: 115, y: 95 },
+      { x: 390, y: 95 },
+      { x: 390, y: 265 },
+      { x: 115, y: 265 },
+    ],
+    route2: [
+      { x: 585, y: 435 },
+      { x: 855, y: 435 },
+      { x: 855, y: 275 },
+      { x: 585, y: 275 },
+    ],
+    walls: [
+      { x: 0, y: 0, w: WIDTH, h: 24 },
+      { x: 0, y: HEIGHT - 24, w: WIDTH, h: 24 },
+      { x: 0, y: 0, w: 24, h: HEIGHT },
+      { x: WIDTH - 24, y: 0, w: 24, h: HEIGHT },
+      { x: 185, y: 24, w: 24, h: 185, kind: "final" },
+      { x: 185, y: 285, w: 24, h: 231, kind: "final" },
+      { x: 445, y: 24, w: 24, h: 135, kind: "final" },
+      { x: 445, y: 235, w: 24, h: 281, kind: "final" },
+      { x: 700, y: 24, w: 24, h: 175, kind: "final" },
+      { x: 700, y: 285, w: 24, h: 231, kind: "final" },
+      { x: 24, y: 220, w: 110, h: 24, kind: "final" },
+      { x: 255, y: 220, w: 140, h: 24, kind: "final" },
+      { x: 515, y: 220, w: 135, h: 24, kind: "final" },
+      { x: 775, y: 220, w: 161, h: 24, kind: "final" },
+      { x: 85, y: 105, w: 72, h: 58, kind: "furniture" },
+      { x: 315, y: 360, w: 128, h: 52, kind: "furniture" },
+      { x: 565, y: 82, w: 82, h: 82, kind: "furniture" },
+      { x: 790, y: 365, w: 92, h: 62, kind: "furniture" },
+    ],
+    shiftWalls: [
+      { x: 270, y: 110, w: 145, h: 24, kind: "shift-a" },
+      { x: 525, y: 300, w: 24, h: 120, kind: "shift-a" },
+      { x: 520, y: 120, w: 150, h: 24, kind: "shift-b" },
+      { x: 270, y: 390, w: 24, h: 110, kind: "shift-b" },
+    ],
+    movingObstacles: [
+      { x: 345, y: 275, w: 86, h: 28, kind: "moving", axis: "x", range: 86, speed: 1.2 },
+      { x: 615, y: 285, w: 30, h: 86, kind: "moving", axis: "y", range: 72, speed: 1.35 },
+      { x: 785, y: 250, w: 72, h: 30, kind: "moving", axis: "x", range: 42, speed: 1.1 },
+    ],
+    surfaces: [
+      { x: 24, y: 24, w: 161, h: 492, type: "stone", noiseMultiplier: 1.28, speedMultiplier: 0.94 },
+      { x: 209, y: 24, w: 236, h: 492, type: "wood", noiseMultiplier: 0.68, speedMultiplier: 0.84 },
+      { x: 469, y: 24, w: 231, h: 492, type: "metal", noiseMultiplier: 1.22, speedMultiplier: 1 },
+      { x: 724, y: 24, w: 212, h: 492, type: "debris", noiseMultiplier: 1.52, speedMultiplier: 0.68 },
+    ],
+    hidingAreas: [
+      { x: 48, y: 392, w: 92, h: 92, kind: "hiding" },
+      { x: 760, y: 48, w: 108, h: 92, kind: "hiding" },
+    ],
+    darkCorners: [
+      { x: 24, y: 24, w: 82, h: 82 },
+      { x: 854, y: 24, w: 82, h: 82 },
+      { x: 24, y: 434, w: 82, h: 82 },
+      { x: 854, y: 434, w: 82, h: 82 },
+    ],
+    safeZones: [
+      { x: 75, y: 285, w: 78, h: 78, duration: 6, interval: 20, active: false },
+      { x: 815, y: 285, w: 78, h: 78, duration: 6, interval: 24, active: false },
+    ],
+    lightSources: [
+      { x: 165, y: 150, radius: 112, phase: 0 },
+      { x: 480, y: 420, radius: 128, phase: 2 },
+      { x: 790, y: 155, radius: 105, phase: 4 },
+    ],
+    distractions: [
+      { x: 320, y: 120, radius: 72 },
+      { x: 650, y: 455, radius: 72 },
+      { x: 850, y: 120, radius: 72 },
+    ],
+    objects: [],
+    exit: { x: 858, y: 448, w: 64, h: 68 },
+  },
 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -872,12 +955,14 @@ class Game {
         level2Unlocked: saved?.level2Unlocked === true,
         level3Unlocked: saved?.level3Unlocked === true,
         level4Unlocked: saved?.level4Unlocked === true,
+        level5Unlocked: saved?.level5Unlocked === true,
       };
     } catch {
       return {
         level2Unlocked: false,
         level3Unlocked: false,
         level4Unlocked: false,
+        level5Unlocked: false,
       };
     }
   }
@@ -909,18 +994,33 @@ class Game {
       return;
     }
 
-    unlockLevel4() {
-      if (this.progress.level4Unlocked) return;
-      this.progress.level4Unlocked = true;
-      this.updateLevelCards();
-      try {
-        localStorage.setItem(
-          "silent-room-progress",
-          JSON.stringify(this.progress),
-        );
-      } catch {
-        return;
-      }
+  }
+
+  unlockLevel4() {
+    if (this.progress.level4Unlocked) return;
+    this.progress.level4Unlocked = true;
+    this.updateLevelCards();
+    try {
+      localStorage.setItem(
+        "silent-room-progress",
+        JSON.stringify(this.progress),
+      );
+    } catch {
+      return;
+    }
+  }
+
+  unlockLevel5() {
+    if (this.progress.level5Unlocked) return;
+    this.progress.level5Unlocked = true;
+    this.updateLevelCards();
+    try {
+      localStorage.setItem(
+        "silent-room-progress",
+        JSON.stringify(this.progress),
+      );
+    } catch {
+      return;
     }
   }
 
@@ -988,7 +1088,8 @@ class Game {
         level === "quiet-room" ||
         (level === "shifting-shadows" && this.progress.level2Unlocked) ||
         (level === "forgotten-hallway" && this.progress.level3Unlocked) ||
-        (level === "haunted-chamber" && this.progress.level4Unlocked);
+        (level === "haunted-chamber" && this.progress.level4Unlocked) ||
+        (level === "final-silence" && this.progress.level5Unlocked);
       card.classList.toggle("is-locked", !unlocked);
       card.setAttribute("aria-disabled", String(!unlocked));
       const status = card.querySelector("small");
@@ -1007,6 +1108,10 @@ class Game {
           status.textContent = this.progress.level4Unlocked
             ? "Unlocked · Advanced threat"
             : "LOCKED · Complete THE FORGOTTEN HALLWAY";
+        } else if (level === "final-silence") {
+          status.textContent = this.progress.level5Unlocked
+            ? "Unlocked · Final escape"
+            : "LOCKED · Complete THE HAUNTED CHAMBER";
         }
       }
     });
@@ -1098,7 +1203,8 @@ class Game {
       if (
         this.state === "won" ||
         this.state === "lost" ||
-        this.state === "timed-out"
+        this.state === "timed-out" ||
+        this.state === "final-victory"
       ) {
         this.audio.unlock();
         this.reset();
@@ -1142,10 +1248,15 @@ class Game {
   }
 
   updateEnvironment(dt) {
+    if (this.selectedLevel === "final-silence") {
+      this.updateFinalEnvironment(dt);
+      return;
+    }
     if (this.selectedLevel === "haunted-chamber") {
       this.updateHauntedEnvironment(dt);
       return;
     }
+
     if (this.selectedLevel !== "shifting-shadows") return;
       LEVEL.environmentTime += dt;
       LEVEL.shiftTimer -= dt;
@@ -1174,6 +1285,22 @@ class Game {
           LEVEL.shiftWalls.filter((wall) => wall.kind === activeKind),
           LEVEL.movingObstacles,
         );
+  }
+
+  updateFinalEnvironment(dt) {
+    this.updateHauntedEnvironment(dt);
+    LEVEL.shiftTimer -= dt;
+    if (LEVEL.shiftTimer <= 0) {
+      LEVEL.shiftPhase = (LEVEL.shiftPhase + 1) % 2;
+      LEVEL.shiftTimer = 10;
+      this.message = "THE FINAL ROOM HAS SHIFTED";
+      this.messageTimer = 2.4;
+      this.audio.tone(82, 0.28, 0.09, "sawtooth");
+    }
+    const activeKind = LEVEL.shiftPhase === 0 ? "shift-a" : "shift-b";
+    LEVEL.walls = LEVEL.walls.concat(
+      LEVEL.shiftWalls.filter((wall) => wall.kind === activeKind),
+    );
   }
 
   updateHauntedEnvironment(dt) {
@@ -1239,13 +1366,16 @@ class Game {
 
   completeLevel() {
     if (this.state !== "playing") return;
-    this.state = "won";
+    this.state =
+      this.selectedLevel === "final-silence" ? "final-victory" : "won";
     if (this.selectedLevel === "quiet-room") {
       this.unlockLevel2();
     } else if (this.selectedLevel === "shifting-shadows") {
       this.unlockLevel3();
     } else if (this.selectedLevel === "forgotten-hallway") {
       this.unlockLevel4();
+    } else if (this.selectedLevel === "haunted-chamber") {
+      this.unlockLevel5();
     }
     this.audio.tone(220, 0.6, 0.06, "triangle");
   }
@@ -1287,6 +1417,9 @@ class Game {
     if (this.state === "lost") this.renderOverlay("YOU WERE FOUND", "ENTER / R TO RESTART");
     if (this.state === "timed-out") {
       this.renderOverlay("TIME EXPIRED", "ENTER / R TO TRY AGAIN");
+    }
+    if (this.state === "final-victory") {
+      this.renderFinalVictory();
     }
     if (this.state === "won") {
       const subtitle =
@@ -1567,7 +1700,12 @@ class Game {
   }
 
   renderDynamicLighting() {
-    if (this.selectedLevel !== "haunted-chamber") return;
+    if (
+      this.selectedLevel !== "haunted-chamber" &&
+      this.selectedLevel !== "final-silence"
+    ) {
+      return;
+    }
     const time = LEVEL.environmentTime;
     for (const light of LEVEL.lightSources) {
       const pulse = 0.82 + Math.sin(time * 1.7 + light.phase) * 0.18;
@@ -1591,6 +1729,42 @@ class Game {
         radius * 2,
       );
     }
+
+  }
+
+  renderFinalVictory() {
+    ctx.fillStyle = "rgba(1, 3, 2, 0.91)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    const glow = ctx.createRadialGradient(
+      WIDTH / 2,
+      HEIGHT / 2,
+      20,
+      WIDTH / 2,
+      HEIGHT / 2,
+      300,
+    );
+    glow.addColorStop(0, "rgba(96, 170, 140, 0.22)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#78b89f";
+    ctx.font = "bold 15px Courier New";
+    ctx.fillText("FINAL VICTORY", WIDTH / 2, 195);
+    ctx.fillStyle = "#d8d6d1";
+    ctx.font = "bold 52px Courier New";
+    ctx.fillText("THE FINAL SILENCE", WIDTH / 2, 258);
+    ctx.fillStyle = "#8f928d";
+    ctx.font = "16px Courier New";
+    ctx.fillText("YOU OUTRAN THE DARKNESS.", WIDTH / 2, 306);
+    ctx.fillStyle = "#5d746b";
+    ctx.font = "13px Courier New";
+    ctx.fillText("SILENCE RESTORED // ROOM 0234 COMPLETE", WIDTH / 2, 355);
+    ctx.fillStyle = "#777";
+    ctx.font = "12px Courier New";
+    ctx.fillText("ENTER / R TO RETURN TO THE FINAL ROOM", WIDTH / 2, 412);
   }
 
   renderPlayer() {
